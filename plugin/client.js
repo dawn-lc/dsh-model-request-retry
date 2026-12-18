@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/model-request-retry',
+  id: 'dsh-model-request-retry',
   factory(require) {
     const React = require('react')
     const h = React.createElement

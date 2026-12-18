@@ -1,5 +1,5 @@
 /**
- * Pure decision and parsing helpers for `@local/model-request-retry`.
+ * Pure decision and parsing helpers for `dsh-model-request-retry`.
  *
  * This module has no Cordis or Node dependency, so the Host half and the test
  * suite can exercise it without booting a harness.

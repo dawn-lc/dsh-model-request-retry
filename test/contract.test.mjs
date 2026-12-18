@@ -10,10 +10,11 @@ const pluginDir = path.join(repoRoot, 'plugin')
 
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
-assert.equal(manifest.name, '@local/model-request-retry')
-assert.equal(manifest.version, '2.1.0')
+assert.equal(manifest.name, 'dsh-model-request-retry')
+assert.equal(manifest.version, '2.1.1')
 assert.equal(manifest.engines?.dsh, '^0.3.0-rc.4')
-assert.equal(manifest.private, true)
+assert.equal(manifest.private, undefined)
+assert.equal(manifest.license, 'MIT')
 assert.equal(manifest.author, 'dawn-lc')
 assert.equal(manifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.equal(manifest.repository?.directory, 'plugin')
@@ -34,6 +35,7 @@ for (const pkg of requiredInjects) {
 }
 for (const file of [
   'index.js', 'src/protocol.js', 'src/config.js', 'client.js', 'cordis.patch.yml', 'icon.svg',
+  'LICENSE', 'package.json',
   'README.md', 'README.zh.md', 'docs/DETAIL.md', 'docs/DETAIL.zh.md', 'docs/preview.svg',
   'docs/COMPARISON.md', 'docs/THIRD-PARTY-NOTICES.md',
 ]) {
@@ -50,11 +52,15 @@ assert.ok(manifest.files.includes('src'))
 assert.ok(manifest.files.includes('docs'))
 assert.ok(manifest.files.includes('README.md'))
 assert.ok(manifest.files.includes('README.zh.md'))
+assert.ok(manifest.files.includes('LICENSE'))
 
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
+assert.equal(rootManifest.version, '2.1.1')
+assert.equal(rootManifest.license, 'MIT')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
+assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
 
 // The retry ring is adapted from Lucide, so the attribution travels with the
 // artwork and the icon references it.
@@ -71,7 +77,7 @@ assert.ok(!/<script/i.test(icon), 'the icon carries no script')
 // The patch row config names the schema field with its default.
 const patch = fs.readFileSync(path.join(pluginDir, 'cordis.patch.yml'), 'utf8')
 assert.match(patch, /id: model-request-retry/)
-assert.match(patch, /name: '@local\/model-request-retry'/)
+assert.match(patch, /name: 'dsh-model-request-retry'/)
 assert.match(patch, /timeoutMs: 0/)
 
 // The Config default is the indefinite wait; a positive value is opt-in.
@@ -149,11 +155,11 @@ assert.ok(found.length > 0, 'the row styles theme tokens')
 const profileDir = process.env.DSH_PROFILE_DIR
 if (profileDir !== undefined && profileDir !== '' && fs.existsSync(path.join(profileDir, 'package.json'))) {
   const profile = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'))
-  const dependency = profile.dependencies?.['@local/model-request-retry']
+  const dependency = profile.dependencies?.['dsh-model-request-retry']
   if (dependency !== undefined) {
     assert.match(dependency, /link:/, 'the profile links the plugin checkout')
     assert.ok(
-      profile.dsh?.profile?.bundles?.includes('@local/model-request-retry'),
+      profile.dsh?.profile?.bundles?.includes('dsh-model-request-retry'),
       'the profile composes the bundle',
     )
     console.log('profile link check passed for', profileDir)

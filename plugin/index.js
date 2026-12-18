@@ -1,5 +1,5 @@
 /**
- * Host half of `@local/model-request-retry`.
+ * Host half of `dsh-model-request-retry`.
  *
  * The agent loop offers every terminal model-request failure to the
  * `agent/request-error` waterfall inside its still-open step. Automatic retry

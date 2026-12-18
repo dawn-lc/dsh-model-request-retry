@@ -43,7 +43,7 @@ export function loadClient(reactOverride) {
     console,
   }
   vm.runInNewContext(source, sandbox, { filename: 'client.js' })
-  assert.equal(captured.id, '@local/model-request-retry')
+  assert.equal(captured.id, 'dsh-model-request-retry')
   return captured.plugin
 }
 

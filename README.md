@@ -1,5 +1,9 @@
 # Model request retry for DeepSeek Harness
 
+[![npm](https://img.shields.io/npm/v/dsh-model-request-retry.svg)](https://www.npmjs.com/package/dsh-model-request-retry)
+[![CI](https://github.com/dawn-lc/dsh-model-request-retry/actions/workflows/ci.yml/badge.svg)](https://github.com/dawn-lc/dsh-model-request-retry/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 DeepSeek Harness already retries model requests automatically when the route or retry policy allows it. When those retries run out, this plugin puts the decision back in the conversation.
 
 ![A failed model request with Retry and Dismiss buttons](plugin/docs/preview.svg)
@@ -15,15 +19,19 @@ Verified against DeepSeek Harness `0.3.0-rc.4`.
 
 ## Install
 
+In DSH, open **Plugins** > **Add plugin** and install the npm package
+[`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry).
+Make sure **Model request retry** is enabled, then start a new session.
+
+For a local checkout:
+
 ```sh
 git clone https://github.com/dawn-lc/dsh-model-request-retry.git
 ```
 
-In DSH, open **Plugins** > **Add plugin** > **Local directory** and select the `plugin/` folder from the checkout. Make sure **Model request retry** is enabled, then start a new session.
+Then choose **Local directory** in the same plugin dialog and select the `plugin/` folder.
 
 Install the `plugin/` directory, not the repository root. The root is a small test workspace; the bundle manifest is inside `plugin/`.
-
-The plugin is distributed from GitHub as a local bundle. It is not published to npm.
 
 ## What you see
 
@@ -55,7 +63,7 @@ The bundle inserts one Host row with this default:
 
 ```yaml
 - id: model-request-retry
-  name: '@local/model-request-retry'
+  name: 'dsh-model-request-retry'
   config:
     timeoutMs: 0
 ```
@@ -107,6 +115,7 @@ test/     protocol, Host, Client, and contract tests
 ## More
 
 - [Plugin package reference](plugin/README.md)
+- [npm package](https://www.npmjs.com/package/dsh-model-request-retry)
 - [Comparison with other retry plugins](plugin/docs/COMPARISON.md) (Chinese)
 - [Plugin detail page](plugin/docs/DETAIL.md)
 - [Third-party notices](plugin/docs/THIRD-PARTY-NOTICES.md)
@@ -114,3 +123,7 @@ test/     protocol, Host, Client, and contract tests
 ## Credits
 
 The retry ring in `plugin/icon.svg` is adapted from Lucide's `rotate-cw` icon. Lucide is licensed under the ISC License; see [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md).
+
+## License
+
+MIT; see [LICENSE](LICENSE).

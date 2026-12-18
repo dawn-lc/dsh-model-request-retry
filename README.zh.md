@@ -1,5 +1,9 @@
 # 为 DeepSeek Harness 增加模型请求重试
 
+[![npm](https://img.shields.io/npm/v/dsh-model-request-retry.svg)](https://www.npmjs.com/package/dsh-model-request-retry)
+[![CI](https://github.com/dawn-lc/dsh-model-request-retry/actions/workflows/ci.yml/badge.svg)](https://github.com/dawn-lc/dsh-model-request-retry/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 DeepSeek Harness 会按 provider 或 retry policy 自动重试模型请求。自动重试也放弃之后，这个插件把决定权交回对话。
 
 ![模型请求失败行，带“重试”和“放弃”按钮](plugin/docs/preview.svg)
@@ -15,16 +19,19 @@ DeepSeek Harness 会按 provider 或 retry policy 自动重试模型请求。自
 
 ## 安装
 
+在 DSH 的插件管理中选择 **添加插件**，安装 npm 包
+[`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry)。
+确认 **Model request retry** 已启用，然后新建一个会话。
+
+从本地检出安装：
+
 ```sh
 git clone https://github.com/dawn-lc/dsh-model-request-retry.git
 ```
 
-在 DSH 中打开 **Plugins** > **Add plugin** > **Local directory**，选择仓库里的 `plugin/` 目录。确认 **Model request retry** 已启用，然后新建一个会话。
+然后在同一个插件对话框中选择 **Local directory**，选中仓库里的 `plugin/` 目录。
 
 请安装 `plugin/` 目录，而不是仓库根目录。根目录只是测试工作区，bundle 清单在 `plugin/` 里。
-
-插件以本地 bundle 的形式从 GitHub 分发，没有发布到 npm。
-
 ## 会看到什么
 
 ```text
@@ -55,7 +62,7 @@ bundle 插入一行 Host 配置，默认值如下：
 
 ```yaml
 - id: model-request-retry
-  name: '@local/model-request-retry'
+  name: 'dsh-model-request-retry'
   config:
     timeoutMs: 0
 ```
@@ -107,6 +114,7 @@ test/     protocol、Host、Client、契约测试
 ## 更多
 
 - [插件包参考](plugin/README.zh.md)
+- [npm 包](https://www.npmjs.com/package/dsh-model-request-retry)
 - [同类重试插件对比](plugin/docs/COMPARISON.md)
 - [插件详情页](plugin/docs/DETAIL.zh.md)
 - [第三方声明](plugin/docs/THIRD-PARTY-NOTICES.md)
@@ -114,3 +122,7 @@ test/     protocol、Host、Client、契约测试
 ## 致谢
 
 `plugin/icon.svg` 中的重试图标改编自 Lucide 的 `rotate-cw`。Lucide 使用 ISC License，详见 [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md)。
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。

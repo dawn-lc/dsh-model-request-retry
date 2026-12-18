@@ -1,10 +1,10 @@
 {
-  "name": "@local/model-request-retry",
-  "version": "2.1.0",
-  "private": true,
+  "name": "dsh-model-request-retry",
+  "version": "2.1.1",
   "type": "module",
   "description": "Adds a manual retry decision to DeepSeek Harness conversations when model requests fail and automatic retries give up.",
   "author": "dawn-lc",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/dawn-lc/dsh-model-request-retry.git",
@@ -39,6 +39,7 @@
     "locale/*.json",
     "icon.svg",
     "docs",
+    "LICENSE",
     "README.md",
     "README.zh.md"
   ],

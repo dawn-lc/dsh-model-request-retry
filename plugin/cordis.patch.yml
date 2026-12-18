@@ -5,6 +5,6 @@
 # timeoutMs opts into releasing the turn after that many milliseconds.
 - insert:
     - id: model-request-retry
-      name: '@local/model-request-retry'
+      name: 'dsh-model-request-retry'
       config:
         timeoutMs: 0

@@ -6,10 +6,11 @@
 
 | 字段 | 值 |
 |---|---|
-| 名称 | `@local/model-request-retry` |
-| 版本 | `2.1.0` |
+| 名称 | `dsh-model-request-retry` |
+| 版本 | `2.1.1` |
 | DSH | `^0.3.0-rc.4` |
-| 分发方式 | 从 GitHub 以本地 bundle 安装；没有发布到 npm |
+| 分发方式 | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
+| 许可 | MIT |
 
 bundle 通过 `cordis.patch.yml` 插入一行 Host 配置，并通过 `dsh.client` 加载一个 Client 模块。
 
@@ -25,7 +26,7 @@ Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Def
 
 ```yaml
 - id: model-request-retry
-  name: '@local/model-request-retry'
+  name: 'dsh-model-request-retry'
   config:
     timeoutMs: 0
 ```
@@ -35,6 +36,7 @@ Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Def
 ## 兼容性
 
 - DSH `0.3.0-rc.4` 及 0.3 系列更高版本。
+- 可以作为 npm 包 `dsh-model-request-retry` 安装，也可以从本仓库的本地检出安装。
 - 使用运行中 DSH 自带的 Node.js。
 - Client 依赖：`dsh-api-remotes`、`dsh-api-session-controller`、`dsh-client-locale`、`dsh-client-ui-chat`、`dsh-client-ui-conversation`、`dsh-client-ui-slots`。
 - 不替换内置的 `model-retry` 和 `turn-error` 渲染器。
@@ -53,6 +55,7 @@ Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Def
 | `docs/DETAIL.md`、`docs/DETAIL.zh.md`、`docs/preview.svg` | 详情页和唯一插图 |
 | `docs/COMPARISON.md` | 同类重试插件对比 |
 | `docs/THIRD-PARTY-NOTICES.md` | 图标的 ISC 声明 |
+| `LICENSE` | MIT 许可文本 |
 
 ## 测试
 
@@ -72,3 +75,7 @@ npm run check
 - Agent turn 之外的模型调用不会到达这个插件。
 - turn 结束后的重试会新增一条可见用户消息。
 - 内容审核拒绝在输入不变时可能再次失败。
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。图标改编自 Lucide，适用 ISC License，见 [THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md)。
