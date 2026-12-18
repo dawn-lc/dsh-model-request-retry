@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Model request retry",
+    "description": "Adds a manual retry button to the conversation when a model request fails and automatic retries give up. The failed step stays open until you retry it or give up, so the request reruns inside the same turn without adding a message. If the turn has already ended, Retry starts a new turn from the existing conversation.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Nova tentativa de solicitações do modelo",
+    "description": "Exibe um botão de nova tentativa manual na conversa quando uma solicitação do modelo falha e as tentativas automáticas se esgotam. A etapa com falha permanece aberta até você tentar novamente ou descartar, e a solicitação é executada de novo no mesmo turno. Se o turno já terminou, Tentar novamente inicia um novo turno a partir da conversa existente."
+  }
+}

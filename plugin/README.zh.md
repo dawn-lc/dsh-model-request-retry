@@ -1,0 +1,74 @@
+# 模型请求重试
+
+`plugin/` 目录中 DSH bundle 的包参考。安装方式、截图和面向用户的说明见[项目 README](../README.zh.md)。
+
+## 包信息
+
+| 字段 | 值 |
+|---|---|
+| 名称 | `@local/model-request-retry` |
+| 版本 | `2.1.0` |
+| DSH | `^0.3.0-rc.4` |
+| 分发方式 | 从 GitHub 以本地 bundle 安装；没有发布到 npm |
+
+bundle 通过 `cordis.patch.yml` 插入一行 Host 配置，并通过 `dsh.client` 加载一个 Client 模块。
+
+## 组成
+
+Host 半部分（`index.js`）在自动重试策略之后监听 `agent/request-error`。终态失败会保持打开，等用户决定。重试返回 `{ kind: 'retry' }`，Agent 循环在同一个打开的 turn 内重跑该 step；放弃则释放 turn。
+
+`/retry-model` 命令负责把 Client 行接到 Host。没有打开的 step 时，它用 `Agent.followup()` 发一条简短用户消息，从现有历史开新 turn。子会话已经不在运行时返回明确错误。
+
+Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Definition，并在 `conversation.chat.node` 下以 `model-request-retry` 为 key 注册渲染器。失败信息来自持久的 `assistant/attempt` 流和 `turn/end.reason.error`，不新增 Session 事件类型。八种语言的运行时字典也在这个文件里。
+
+## 配置
+
+```yaml
+- id: model-request-retry
+  name: '@local/model-request-retry'
+  config:
+    timeoutMs: 0
+```
+
+`timeoutMs: 0` 表示等待用户。正数 `5000` 到 `3600000` 会在该时长后释放 turn；失败行仍然保留，之后可以再次重试。能从 DSH 安装解析到 Schemastery 时使用原生 Config schema，否则使用 Standard Schema 回退，保证激活校验仍然可用。
+
+## 兼容性
+
+- DSH `0.3.0-rc.4` 及 0.3 系列更高版本。
+- 使用运行中 DSH 自带的 Node.js。
+- Client 依赖：`dsh-api-remotes`、`dsh-api-session-controller`、`dsh-client-locale`、`dsh-client-ui-chat`、`dsh-client-ui-conversation`、`dsh-client-ui-slots`。
+- 不替换内置的 `model-retry` 和 `turn-error` 渲染器。
+
+## 文件
+
+| 路径 | 作用 |
+|---|---|
+| `index.js` | Host：失败等待、`/retry-model`、Config 导出 |
+| `src/protocol.js` | 纯函数：超时、命令解析、是否挂起、稳定文案 |
+| `src/config.js` | Config schema 与 Standard Schema 回退 |
+| `client.js` | Conversation Definition、行渲染、locale 字典 |
+| `cordis.patch.yml` | 插入 Host 行和默认配置 |
+| `locale/*.json` | Plugin Manager 标题、描述、详情页路径 |
+| `icon.svg` | 改编自 Lucide `rotate-cw` 的重试图标 |
+| `docs/DETAIL.md`、`docs/DETAIL.zh.md`、`docs/preview.svg` | 详情页和唯一插图 |
+| `docs/COMPARISON.md` | 同类重试插件对比 |
+| `docs/THIRD-PARTY-NOTICES.md` | 图标的 ISC 声明 |
+
+## 测试
+
+在仓库根目录运行：
+
+```sh
+npm test
+npm run check
+```
+
+测试覆盖 protocol 辅助函数、Host 等待生命周期、Client Definition 与渲染、locale/清单契约，以及行样式使用的主题 token。没有测试依赖。
+
+## 限制
+
+完整列表见[项目 README](../README.zh.md#限制)。最需要注意的三点：
+
+- Agent turn 之外的模型调用不会到达这个插件。
+- turn 结束后的重试会新增一条可见用户消息。
+- 内容审核拒绝在输入不变时可能再次失败。

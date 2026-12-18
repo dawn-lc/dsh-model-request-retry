@@ -1,0 +1,27 @@
+{
+  "name": "dsh-model-request-retry",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DeepSeek Harness plugin for manual retry of failed model requests.",
+  "author": "dawn-lc",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dawn-lc/dsh-model-request-retry.git"
+  },
+  "homepage": "https://github.com/dawn-lc/dsh-model-request-retry#readme",
+  "bugs": {
+    "url": "https://github.com/dawn-lc/dsh-model-request-retry/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "retry",
+    "llm"
+  ],
+  "scripts": {
+    "test": "node test/run.mjs",
+    "check": "node --check plugin/index.js && node --check plugin/src/protocol.js && node --check plugin/src/config.js && node --check plugin/client.js && npm test"
+  }
+}

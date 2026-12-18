@@ -1,0 +1,10 @@
+# Manual retry for failed model requests.
+#
+# The Host half holds a terminal model-request failure open until the user
+# presses Retry in the conversation. 0 means no automatic release; a positive
+# timeoutMs opts into releasing the turn after that many milliseconds.
+- insert:
+    - id: model-request-retry
+      name: '@local/model-request-retry'
+      config:
+        timeoutMs: 0

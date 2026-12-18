@@ -1,0 +1,62 @@
+{
+  "name": "@local/model-request-retry",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Adds a manual retry decision to DeepSeek Harness conversations when model requests fail and automatic retries give up.",
+  "author": "dawn-lc",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dawn-lc/dsh-model-request-retry.git",
+    "directory": "plugin"
+  },
+  "homepage": "https://github.com/dawn-lc/dsh-model-request-retry#readme",
+  "bugs": {
+    "url": "https://github.com/dawn-lc/dsh-model-request-retry/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "retry",
+    "model"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "src",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "docs",
+    "README.md",
+    "README.zh.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  }
+}

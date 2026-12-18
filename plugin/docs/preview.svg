@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img">
+  <title>Manual retry row for a failed model request</title>
+  <desc>A conversation row with an error dot, failure summary bars, an error code chip, and Retry and Dismiss buttons.</desc>
+  <rect x="0" y="0" width="640" height="300" fill="#888888" fill-opacity="0.08"/>
+  <rect x="120" y="56" width="300" height="10" rx="5" fill="#8a919c" fill-opacity="0.35"/>
+  <rect x="120" y="234" width="340" height="10" rx="5" fill="#8a919c" fill-opacity="0.35"/>
+  <rect x="48" y="92" width="544" height="116" rx="14" fill="#808080" fill-opacity="0.12" stroke="#808080" stroke-opacity="0.35"/>
+  <circle cx="74" cy="124" r="6" fill="#e5484d"/>
+  <rect x="94" y="118" width="120" height="12" rx="6" fill="#e5484d" fill-opacity="0.9"/>
+  <rect x="94" y="142" width="240" height="10" rx="5" fill="#8a919c"/>
+  <rect x="94" y="160" width="180" height="10" rx="5" fill="#8a919c"/>
+  <rect x="94" y="180" width="64" height="16" rx="5" fill="#8a919c" fill-opacity="0.35"/>
+  <rect x="404" y="136" width="84" height="30" rx="8" fill="none" stroke="#4f8ef7" stroke-width="1.6"/>
+  <path d="M 419 151 a 8 8 0 1 1 8 8" fill="none" stroke="#4f8ef7" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M 421 145 l -7 6 l 7 6 z" fill="#4f8ef7"/>
+  <rect x="440" y="148" width="36" height="6" rx="3" fill="#4f8ef7"/>
+  <rect x="496" y="136" width="84" height="30" rx="8" fill="none" stroke="#8a919c" stroke-width="1.6"/>
+  <path d="M 516 146 l 10 10 M 526 146 l -10 10" stroke="#8a919c" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="536" y="148" width="34" height="6" rx="3" fill="#8a919c"/>
+</svg>

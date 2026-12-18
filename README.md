@@ -1,0 +1,116 @@
+# Model request retry for DeepSeek Harness
+
+DeepSeek Harness already retries model requests automatically when the route or retry policy allows it. When those retries run out, this plugin puts the decision back in the conversation.
+
+![A failed model request with Retry and Dismiss buttons](plugin/docs/preview.svg)
+
+The row sits at the failed step and offers **Retry** and **Dismiss**. Retry runs the request again. Dismiss lets the turn end. The plugin does not add a second retry system on top of the built-in one; it only takes over after the automatic policies have stopped.
+
+Verified against DeepSeek Harness `0.3.0-rc.4`.
+
+## Requirements
+
+- DeepSeek Harness `0.3.0-rc.4` or later in the 0.3 line.
+- The Node.js runtime bundled with DSH. The plugin has no runtime npm dependencies.
+
+## Install
+
+```sh
+git clone https://github.com/dawn-lc/dsh-model-request-retry.git
+```
+
+In DSH, open **Plugins** > **Add plugin** > **Local directory** and select the `plugin/` folder from the checkout. Make sure **Model request retry** is enabled, then start a new session.
+
+Install the `plugin/` directory, not the repository root. The root is a small test workspace; the bundle manifest is inside `plugin/`.
+
+The plugin is distributed from GitHub as a local bundle. It is not published to npm.
+
+## What you see
+
+```text
+● Model request failed   HTTP 502   SERVER   [Retry] [Dismiss]
+```
+
+- **Retry** runs the failed request again from the existing session history.
+- **Dismiss** releases the turn and leaves the normal error row in place.
+- Automatic retries still run first. While one is scheduled, the manual row stays out of the way.
+- If the turn has already ended, the row is still available. Retry starts a new turn from the current history and adds a short visible user message, because there is no open step left to resume.
+
+## Behaviour
+
+| Situation | What Retry does |
+|---|---|
+| The failed step is still open | Re-runs the same step. No new user message. |
+| The turn already ended | Starts a new turn from the existing history. Adds one visible message. |
+| An automatic retry is scheduled | The manual row hides and the built-in retry row shows progress. |
+| The failure is `AUTH` | The provider message is hidden; the code remains visible. |
+
+The plugin handles every terminal request failure code, not a whitelist of retryable errors. A content-policy `400` can fail again if the input has not changed; the choice to retry still belongs to you.
+
+Subagent conversations work too. The button is shown in the child conversation, but the command runs through the nearest ordinary parent session. A child agent that is no longer live cannot be retried after its turn has ended.
+
+## Configuration
+
+The bundle inserts one Host row with this default:
+
+```yaml
+- id: model-request-retry
+  name: '@local/model-request-retry'
+  config:
+    timeoutMs: 0
+```
+
+`timeoutMs` controls automatic release:
+
+| Value | Effect |
+|---|---|
+| `0` (default) | Waits until you press Retry or Dismiss. |
+| `5000`–`3600000` | Releases the turn after that many milliseconds; the failure row remains for a later retry. |
+
+The value is validated in the Config inspector and clamped again at activation. A failure that is never answered keeps its turn open, so set a finite timeout if you run unattended sessions and do not want that.
+
+There is no provider filter. Any model route that reaches the agent loop's terminal failure boundary gets the row.
+
+## Commands
+
+| Command | Action |
+|---|---|
+| `/retry-model` | Retry the request that is waiting, or start a new turn if the turn already ended. |
+| `/retry-model cancel` | Release the waiting turn without retrying. |
+| `/retry-model <session-id>` | Retry a failed request owned by a subagent child. |
+| `/retry-model cancel <session-id>` | Release a waiting subagent child. |
+
+If the child agent is gone, the command reports that instead of doing nothing.
+
+## Limitations
+
+- Model calls made outside an Agent turn, such as run-level or wrapper calls, do not reach this plugin. Covering them needs a retry boundary in DSH itself.
+- A retry after the turn has ended always adds one visible user message. A same-step retry does not.
+- A content-policy rejection can fail again with unchanged input.
+- Historical failed turns keep their own rows. Retry continues from the current end of the conversation, not from the old turn.
+- The row appears about 600 ms after the failure, so it does not flash while an automatic retry is being scheduled.
+
+## Development
+
+```sh
+npm test
+npm run check
+```
+
+`npm run check` validates the JavaScript, then runs the protocol, Host, Client, and packaging tests. There is nothing to install; the tests use only Node built-ins.
+
+```text
+plugin/   DSH bundle (Host half, Client half, locales, detail page)
+test/     protocol, Host, Client, and contract tests
+```
+
+## More
+
+- [Plugin package reference](plugin/README.md)
+- [Comparison with other retry plugins](plugin/docs/COMPARISON.md) (Chinese)
+- [Plugin detail page](plugin/docs/DETAIL.md)
+- [Third-party notices](plugin/docs/THIRD-PARTY-NOTICES.md)
+
+## Credits
+
+The retry ring in `plugin/icon.svg` is adapted from Lucide's `rotate-cw` icon. Lucide is licensed under the ISC License; see [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md).

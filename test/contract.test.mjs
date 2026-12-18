@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { loadClient, mountClient } from './support/client-harness.mjs'
+import { Config } from '../plugin/src/config.js'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const pluginDir = path.join(repoRoot, 'plugin')
+
+// --- Manifest contract -----------------------------------------------------
+const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
+assert.equal(manifest.name, '@local/model-request-retry')
+assert.equal(manifest.version, '2.1.0')
+assert.equal(manifest.engines?.dsh, '^0.3.0-rc.4')
+assert.equal(manifest.private, true)
+assert.equal(manifest.author, 'dawn-lc')
+assert.equal(manifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
+assert.equal(manifest.repository?.directory, 'plugin')
+assert.equal(manifest.dependencies, undefined)
+assert.equal(manifest.dsh?.client?.platform, 'web')
+assert.equal(manifest.dsh?.client?.immediately, true)
+assert.equal(manifest.dsh?.bundle?.patch, './cordis.patch.yml')
+const requiredInjects = [
+  '@deepseek-ai/dsh-api-remotes',
+  '@deepseek-ai/dsh-api-session-controller',
+  '@deepseek-ai/dsh-client-locale',
+  '@deepseek-ai/dsh-client-ui-chat',
+  '@deepseek-ai/dsh-client-ui-conversation',
+  '@deepseek-ai/dsh-client-ui-slots',
+]
+for (const pkg of requiredInjects) {
+  assert.ok(manifest.dsh.client.inject.includes(pkg), `client inject includes ${pkg}`)
+}
+for (const file of [
+  'index.js', 'src/protocol.js', 'src/config.js', 'client.js', 'cordis.patch.yml', 'icon.svg',
+  'README.md', 'README.zh.md', 'docs/DETAIL.md', 'docs/DETAIL.zh.md', 'docs/preview.svg',
+  'docs/COMPARISON.md', 'docs/THIRD-PARTY-NOTICES.md',
+]) {
+  assert.ok(fs.existsSync(path.join(pluginDir, file)), `${file} exists`)
+}
+for (const file of ['README.md', 'README.zh.md', '.gitignore', '.github/workflows/ci.yml']) {
+  assert.ok(fs.existsSync(path.join(repoRoot, file)), `${file} exists at the repository root`)
+}
+for (const locale of ['en', 'zh', 'ja', 'es', 'fr', 'de', 'ru', 'pt']) {
+  assert.ok(fs.existsSync(path.join(pluginDir, 'locale', `${locale}.json`)), `locale/${locale}.json exists`)
+}
+// Every files entry that names a concrete path exists (glob entries are locale/*.json and src/docs dirs, covered above).
+assert.ok(manifest.files.includes('src'))
+assert.ok(manifest.files.includes('docs'))
+assert.ok(manifest.files.includes('README.md'))
+assert.ok(manifest.files.includes('README.zh.md'))
+
+const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+assert.equal(rootManifest.name, 'dsh-model-request-retry')
+assert.equal(rootManifest.private, true)
+assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
+
+// The retry ring is adapted from Lucide, so the attribution travels with the
+// artwork and the icon references it.
+const notices = fs.readFileSync(path.join(pluginDir, 'docs', 'THIRD-PARTY-NOTICES.md'), 'utf8')
+assert.match(notices, /Lucide/)
+assert.match(notices, /ISC License/)
+const icon = fs.readFileSync(path.join(pluginDir, 'icon.svg'), 'utf8')
+assert.match(icon, /^<svg/)
+assert.match(icon, /<\/svg>/)
+assert.match(icon, /Lucide/)
+assert.match(icon, /THIRD-PARTY-NOTICES\.md/)
+assert.ok(!/<script/i.test(icon), 'the icon carries no script')
+
+// The patch row config names the schema field with its default.
+const patch = fs.readFileSync(path.join(pluginDir, 'cordis.patch.yml'), 'utf8')
+assert.match(patch, /id: model-request-retry/)
+assert.match(patch, /name: '@local\/model-request-retry'/)
+assert.match(patch, /timeoutMs: 0/)
+
+// The Config default is the indefinite wait; a positive value is opt-in.
+const configured = Config['~standard'].validate({})
+assert.equal(configured.value.timeoutMs, 0)
+const minimum = Config['~standard'].validate({ timeoutMs: 1 })
+assert.equal(minimum.value.timeoutMs, 5000)
+
+// --- Locale contract --------------------------------------------------------
+for (const locale of ['en', 'zh', 'ja', 'es', 'fr', 'de', 'ru', 'pt']) {
+  const dict = JSON.parse(fs.readFileSync(path.join(pluginDir, 'locale', `${locale}.json`), 'utf8'))
+  assert.ok(dict.meta && typeof dict.meta.title === 'string' && dict.meta.title.length > 0, `${locale} meta.title`)
+  assert.ok(typeof dict.meta.description === 'string' && dict.meta.description.length > 0, `${locale} meta.description`)
+}
+const enLocale = JSON.parse(fs.readFileSync(path.join(pluginDir, 'locale', 'en.json'), 'utf8'))
+const zhLocale = JSON.parse(fs.readFileSync(path.join(pluginDir, 'locale', 'zh.json'), 'utf8'))
+assert.equal(enLocale.meta.detail, 'docs/DETAIL.md')
+assert.equal(zhLocale.meta.detail, 'docs/DETAIL.zh.md')
+
+// --- Registration shapes ----------------------------------------------------
+const plugin = loadClient()
+const captured = mountClient(plugin)
+assert.equal(captured.slot.options.name, 'conversation.chat.node')
+assert.equal(captured.slot.options.key, 'model-request-retry')
+assert.equal(captured.slot.options.locale, 'model-request-retry')
+assert.equal(typeof captured.slot.options.inject, 'function')
+assert.equal(typeof captured.slot.component, 'function')
+const definition = captured.definition
+assert.equal(definition.kind, 'model-request-retry')
+assert.equal(definition.target, 'chat')
+assert.equal(typeof definition.match, 'function')
+assert.equal(typeof definition.start, 'function')
+assert.equal(typeof definition.update, 'function')
+assert.equal(typeof definition.buildViewNode, 'function')
+// The Definition does not claim the built-in keys of DSH 0.3.
+assert.notEqual(definition.kind, 'model-retry')
+assert.notEqual(definition.kind, 'turn-error')
+
+// The command text the Client matches against the Host stays in sync.
+const clientSource = fs.readFileSync(path.join(pluginDir, 'client.js'), 'utf8')
+const hostSource = fs.readFileSync(path.join(pluginDir, 'index.js'), 'utf8')
+const protocolSource = fs.readFileSync(path.join(pluginDir, 'src', 'protocol.js'), 'utf8')
+const noWaiting = protocolSource.match(/export const NO_WAITING_TEXT = '([^']+)'/)?.[1]
+assert.equal(noWaiting, 'No failed model request is waiting for retry.')
+assert.ok(clientSource.includes(noWaiting), 'Client maps the Host text')
+assert.ok(hostSource.includes('retry-model'), 'Host registers the command')
+assert.ok(clientSource.includes(`'retry-model'`) || clientSource.includes('retry-model'), 'Client bridges the command')
+
+// --- Theme token audit ------------------------------------------------------
+// The aliases the running DSH 0.3.0-rc.4 exposes through Theme.listTokens.
+const themeTokens = [
+  '--dsw-alias-bg-base',
+  '--dsw-alias-bg-layer-1',
+  '--dsw-alias-bg-layer-2',
+  '--dsw-alias-bg-overlay',
+  '--dsw-alias-border-l1',
+  '--dsw-alias-border-l2',
+  '--dsw-alias-brand-primary',
+  '--dsw-alias-label-primary',
+  '--dsw-alias-label-secondary',
+  '--dsw-alias-state-error-primary',
+  '--dsw-alias-state-idle-primary',
+  '--dsw-alias-state-success-primary',
+  '--dsw-alias-state-warn-primary',
+  '--dsw-specific-sidebar-fill',
+]
+const found = [...new Set(clientSource.match(/--dsw-alias-[a-z0-9-]+/g) ?? [])]
+for (const token of found) {
+  assert.ok(themeTokens.includes(token), `${token} exists in the running theme`)
+}
+assert.ok(!found.includes('--dsw-alias-label-tertiary'), 'retired alias is not referenced')
+assert.ok(found.length > 0, 'the row styles theme tokens')
+
+// --- Optional live profile check -------------------------------------------
+const profileDir = process.env.DSH_PROFILE_DIR
+if (profileDir !== undefined && profileDir !== '' && fs.existsSync(path.join(profileDir, 'package.json'))) {
+  const profile = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'))
+  const dependency = profile.dependencies?.['@local/model-request-retry']
+  if (dependency !== undefined) {
+    assert.match(dependency, /link:/, 'the profile links the plugin checkout')
+    assert.ok(
+      profile.dsh?.profile?.bundles?.includes('@local/model-request-retry'),
+      'the profile composes the bundle',
+    )
+    console.log('profile link check passed for', profileDir)
+  } else {
+    console.log('profile check skipped: bundle not installed in', profileDir)
+  }
+} else {
+  console.log('profile check skipped: DSH_PROFILE_DIR not set')
+}
+
+console.log('contract: all tests passed')

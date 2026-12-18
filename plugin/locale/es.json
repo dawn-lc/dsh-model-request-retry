@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Reintento de solicitudes del modelo",
+    "description": "Muestra un botón de reintento manual en la conversación cuando una solicitud del modelo falla y los reintentos automáticos se agotan. El paso fallido permanece abierto hasta que lo reintente o lo descarte, así la solicitud se ejecuta de nuevo dentro del mismo turno. Si el turno ya terminó, Reintentar inicia un turno nuevo desde la conversación existente."
+  }
+}

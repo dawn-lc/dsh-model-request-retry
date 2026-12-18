@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Manuelle Wiederholung von Modellanfragen",
+    "description": "Zeigt eine Schaltfläche für manuelle Wiederholung in der Unterhaltung an, wenn eine Modellanfrage fehlschlägt und automatische Wiederholungen ausgeschöpft sind. Der fehlgeschlagene Schritt bleibt offen, bis Sie wiederholen oder verwerfen; die Anfrage läuft innerhalb desselben Durchgangs erneut. Wenn der Durchgang bereits beendet ist, startet Wiederholen einen neuen Durchgang aus der bestehenden Unterhaltung."
+  }
+}

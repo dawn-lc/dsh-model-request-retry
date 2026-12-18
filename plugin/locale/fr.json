@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Nouvelle tentative des requêtes du modèle",
+    "description": "Affiche un bouton de nouvelle tentative manuelle dans la conversation lorsqu'une requête du modèle échoue et que les tentatives automatiques sont épuisées. L'étape échouée reste ouverte jusqu'à ce que vous réessayiez ou abandonniez, et la requête est réexécutée dans le même tour. Si le tour est déjà terminé, Réessayer démarre un nouveau tour à partir de la conversation existante."
+  }
+}

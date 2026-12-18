@@ -1,0 +1,116 @@
+# 为 DeepSeek Harness 增加模型请求重试
+
+DeepSeek Harness 会按 provider 或 retry policy 自动重试模型请求。自动重试也放弃之后，这个插件把决定权交回对话。
+
+![模型请求失败行，带“重试”和“放弃”按钮](plugin/docs/preview.svg)
+
+失败位置会出现一行提示，带 **重试** 和 **放弃**。重试会重新发起请求；放弃则让本轮正常结束。插件不会在官方重试之外再叠一套自动机制，只在自动策略停止后接管。
+
+已在 DeepSeek Harness `0.3.0-rc.4` 上验证。
+
+## 要求
+
+- DeepSeek Harness `0.3.0-rc.4` 或 0.3 系列更高版本。
+- 使用 DSH 自带的 Node.js 运行时。插件没有运行时 npm 依赖。
+
+## 安装
+
+```sh
+git clone https://github.com/dawn-lc/dsh-model-request-retry.git
+```
+
+在 DSH 中打开 **Plugins** > **Add plugin** > **Local directory**，选择仓库里的 `plugin/` 目录。确认 **Model request retry** 已启用，然后新建一个会话。
+
+请安装 `plugin/` 目录，而不是仓库根目录。根目录只是测试工作区，bundle 清单在 `plugin/` 里。
+
+插件以本地 bundle 的形式从 GitHub 分发，没有发布到 npm。
+
+## 会看到什么
+
+```text
+● 模型请求失败   HTTP 502   SERVER   [重试] [放弃]
+```
+
+- **重试**：从现有会话历史重新发起请求。
+- **放弃**：释放本轮，保留正常的错误行。
+- 自动重试仍然先执行。自动重试进行中时，手动行不会出现。
+- 如果本轮已经结束，失败行仍会保留。此时重试会从当前历史开新一轮，并新增一条简短的用户消息，因为已经没有打开的 step 可以续跑。
+
+## 行为
+
+| 情况 | 重试做什么 |
+|---|---|
+| 失败的 step 仍然打开 | 重跑同一个 step，不新增用户消息。 |
+| 本轮已经结束 | 从现有历史开新 turn，新增一条可见消息。 |
+| 自动重试已调度 | 手动行隐藏，内置重试行显示进度。 |
+| 失败码为 `AUTH` | 不显示 provider 原文，只保留 `AUTH` 码。 |
+
+插件处理所有终态错误码，不维护“可重试错误”白名单。内容审核类 `400` 在输入不变时可能再次失败；是否重试仍由你决定。
+
+子代理会话也可以使用。按钮显示在子会话里，命令通过最近的普通父会话执行。子 Agent 已经不在运行时，轮次结束后的重试会失败并给出提示。
+
+## 配置
+
+bundle 插入一行 Host 配置，默认值如下：
+
+```yaml
+- id: model-request-retry
+  name: '@local/model-request-retry'
+  config:
+    timeoutMs: 0
+```
+
+`timeoutMs` 控制是否自动释放：
+
+| 值 | 效果 |
+|---|---|
+| `0`（默认） | 一直等到你点重试或放弃。 |
+| `5000`–`3600000` | 到时间后释放本轮；失败行仍保留，之后还能重试。 |
+
+该值会在 Config 检查器中校验，并在激活时再次钳制。没人处理的失败会让本轮一直打开；如果运行无人值守会话且不希望这样，请设置一个有限超时。
+
+没有 provider 过滤。任何到达 Agent 循环终态失败边界的模型路由都会出现该行。
+
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `/retry-model` | 重试正在等待的请求；本轮已结束时开新 turn。 |
+| `/retry-model cancel` | 释放等待中的本轮，不重试。 |
+| `/retry-model <session-id>` | 重试子代理子会话拥有的失败请求。 |
+| `/retry-model cancel <session-id>` | 释放等待中的子代理子会话。 |
+
+子 Agent 已不存在时，命令会返回错误，而不是静默忽略。
+
+## 限制
+
+- Agent 轮次之外的模型调用（run-level/wrapper）不会到达这个插件；要覆盖它们，需要 DSH 本身提供重试边界。
+- 本轮结束后的重试一定会新增一条可见用户消息；同 step 重试不会。
+- 内容审核拒绝在输入不变时可能再次失败。
+- 历史失败 turn 会各自保留一行。重试从当前会话末尾继续，不会回到旧 turn。
+- 失败行约在 600 ms 后出现，避免自动重试调度瞬间闪烁。
+
+## 开发
+
+```sh
+npm test
+npm run check
+```
+
+`npm run check` 先做 JavaScript 语法检查，再跑 protocol、Host、Client 和打包契约测试。没有依赖需要安装，测试只用 Node 内置模块。
+
+```text
+plugin/   DSH bundle（Host、Client、locale、详情页）
+test/     protocol、Host、Client、契约测试
+```
+
+## 更多
+
+- [插件包参考](plugin/README.zh.md)
+- [同类重试插件对比](plugin/docs/COMPARISON.md)
+- [插件详情页](plugin/docs/DETAIL.zh.md)
+- [第三方声明](plugin/docs/THIRD-PARTY-NOTICES.md)
+
+## 致谢
+
+`plugin/icon.svg` 中的重试图标改编自 Lucide 的 `rotate-cw`。Lucide 使用 ISC License，详见 [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md)。
