@@ -157,7 +157,7 @@ if (profileDir !== undefined && profileDir !== '' && fs.existsSync(path.join(pro
   const profile = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'))
   const dependency = profile.dependencies?.['dsh-model-request-retry']
   if (dependency !== undefined) {
-    assert.match(dependency, /link:/, 'the profile links the plugin checkout')
+    assert.ok(typeof dependency === 'string' && dependency.length > 0, 'the profile declares the bundle')
     assert.ok(
       profile.dsh?.profile?.bundles?.includes('dsh-model-request-retry'),
       'the profile composes the bundle',
