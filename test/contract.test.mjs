@@ -162,7 +162,7 @@ if (profileDir !== undefined && profileDir !== '' && fs.existsSync(path.join(pro
       profile.dsh?.profile?.bundles?.includes('dsh-model-request-retry'),
       'the profile composes the bundle',
     )
-    console.log('profile link check passed for', profileDir)
+    console.log('profile bundle check passed for', profileDir)
   } else {
     console.log('profile check skipped: bundle not installed in', profileDir)
   }
