@@ -1,7 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img">
   <title>Manual retry row for a failed model request</title>
   <desc>A borderless conversation row with an error dot, a red failure title, gray message lines, an inline code label, and text-only Retry and Dismiss buttons.</desc>
-  <rect x="0" y="0" width="640" height="300" fill="#888888" fill-opacity="0.05"/>
   <rect x="120" y="44" width="300" height="10" rx="5" fill="#8a919c" fill-opacity="0.28"/>
   <rect x="120" y="244" width="340" height="10" rx="5" fill="#8a919c" fill-opacity="0.28"/>
   <circle cx="48" cy="124" r="6" fill="#e5484d"/>
@@ -9,8 +8,8 @@
   <rect x="64" y="136" width="300" height="10" rx="5" fill="#8a919c"/>
   <rect x="64" y="154" width="220" height="10" rx="5" fill="#8a919c" fill-opacity="0.75"/>
   <rect x="372" y="136" width="58" height="10" rx="2" fill="#8a919c" fill-opacity="0.55"/>
-  <rect x="400" y="128" width="84" height="24" rx="8" fill="none" stroke="#4f8ef7" stroke-width="1.6"/>
-  <rect x="426" y="137" width="32" height="6" rx="3" fill="#4f8ef7"/>
-  <rect x="492" y="128" width="84" height="24" rx="8" fill="none" stroke="#8a919c" stroke-width="1.6"/>
-  <rect x="518" y="137" width="32" height="6" rx="3" fill="#8a919c"/>
+  <rect x="448" y="128" width="84" height="24" rx="8" fill="none" stroke="#4f8ef7" stroke-width="1.6"/>
+  <rect x="474" y="137" width="32" height="6" rx="3" fill="#4f8ef7"/>
+  <rect x="540" y="128" width="84" height="24" rx="8" fill="none" stroke="#8a919c" stroke-width="1.6"/>
+  <rect x="566" y="137" width="32" height="6" rx="3" fill="#8a919c"/>
 </svg>
