@@ -8,6 +8,7 @@ import { NO_LIVE_AGENT_TEXT, NO_WAITING_TEXT } from '../plugin/src/protocol.js'
  */
 function mount(config = {}, agents = new Map()) {
   let listener
+  let finishListener
   let disposedListener
   let command
   const disposers = []
@@ -16,6 +17,7 @@ function mount(config = {}, agents = new Map()) {
   const ctx = {
     on(name, fn) {
       if (name === 'agent/request-error') listener = fn
+      if (name === 'agent/request-finish') finishListener = fn
       if (name === 'agent/disposed') disposedListener = fn
     },
     inject(deps, callback) {
@@ -42,6 +44,7 @@ function mount(config = {}, agents = new Map()) {
   apply(ctx, config)
   return {
     listener,
+    finishListener,
     command,
     disposedListener,
     logs,
@@ -63,6 +66,26 @@ function payload(overrides = {}) {
       failure: { message: 'boom', code: 'SERVER' },
       retryPolicy: undefined,
       signal: controller.signal,
+      ...overrides,
+    },
+  }
+}
+
+function finishPayload(overrides = {}) {
+  const controller = new AbortController()
+  return {
+    controller,
+    value: {
+      agent: { id: 'session-1' },
+      turn: 1,
+      step: 1,
+      attemptId: 'attempt-1',
+      config: { provider: 'scnet' },
+      reason: { kind: 'error', failure: { message: 'boom', code: 'SERVER' } },
+      retryPolicy: undefined,
+      signal: controller.signal,
+      startTime: 1,
+      endTime: 2,
       ...overrides,
     },
   }
@@ -120,6 +143,68 @@ async function alwaysModeSkipsWait() {
   const host = mount()
   const request = payload({ retryPolicy: { mode: 'always' } })
   const decision = await host.listener(request.value, async () => undefined)
+  assert.equal(decision, undefined)
+  host.dispose()
+}
+
+async function finishSuccessPassesThrough() {
+  const host = mount()
+  const request = finishPayload({ reason: { kind: 'text' } })
+  let nextCalls = 0
+  try {
+    const decision = await Promise.race([
+      host.finishListener(request.value, async () => {
+        nextCalls += 1
+        return undefined
+      }).then((value) => ({ status: 'resolved', value })),
+      new Promise((resolve) => setTimeout(() => resolve({ status: 'pending' }), 120)),
+    ])
+    assert.equal(decision.status, 'resolved')
+    assert.equal(decision.value, undefined)
+    assert.equal(nextCalls, 1)
+    assert.ok(!host.logs.some((entry) => entry.args.join(' ').includes('holding a terminal failure')))
+  } finally {
+    host.dispose()
+  }
+}
+
+async function finishFailureHoldsAndRetries() {
+  const host = mount()
+  const request = finishPayload({ config: { provider: 'finish-channel' } })
+  const decision = host.finishListener(request.value, async () => undefined)
+  await Promise.resolve()
+  const result = host.command.handler({ agent: { id: 'session-1' }, rawInput: '' })
+  assert.equal(result.kind, 'success')
+  assert.deepEqual(await decision, { kind: 'retry' })
+  const text = loggedText(host.logs)
+  assert.match(text, /finish-channel/)
+  assert.match(text, /SERVER/)
+  assert.ok(!text.includes('boom'), 'failure message never reaches the finish log')
+  host.dispose()
+}
+
+async function finishDownstreamRetryPassesThrough() {
+  const host = mount()
+  const request = finishPayload()
+  const decision = await host.finishListener(request.value, async () => ({ kind: 'retry' }))
+  assert.deepEqual(decision, { kind: 'retry' })
+  host.dispose()
+}
+
+async function finishAbortedFailureSkipsWait() {
+  const host = mount()
+  const request = finishPayload({
+    reason: { kind: 'aborted', failure: { message: 'stopped', code: 'ABORTED' } },
+  })
+  const decision = await host.finishListener(request.value, async () => undefined)
+  assert.equal(decision, undefined)
+  host.dispose()
+}
+
+async function finishAlwaysModeSkipsWait() {
+  const host = mount()
+  const request = finishPayload({ retryPolicy: { mode: 'always' } })
+  const decision = await host.finishListener(request.value, async () => undefined)
   assert.equal(decision, undefined)
   host.dispose()
 }
@@ -339,6 +424,11 @@ const tests = [
   ['a downstream retry decision is passed through', downstreamRetry],
   ['aborted failures do not prompt', abortedFailureSkipsWait],
   ['always-mode policies do not prompt', alwaysModeSkipsWait],
+  ['a successful finish passes through untouched', finishSuccessPassesThrough],
+  ['a failed finish holds and retries the step', finishFailureHoldsAndRetries],
+  ['a downstream finish retry decision is passed through', finishDownstreamRetryPassesThrough],
+  ['an aborted finish does not prompt', finishAbortedFailureSkipsWait],
+  ['an always-mode finish policy does not prompt', finishAlwaysModeSkipsWait],
   ['a command without a live agent reports an error', missingWaiterReportsError],
   ['a post-turn retry starts a new turn', postTurnRetryStartsNewTurn],
   ['a post-turn cancel does nothing', postTurnCancelDoesNothing],

@@ -11,8 +11,8 @@ const pluginDir = path.join(repoRoot, 'plugin')
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-model-request-retry')
-assert.equal(manifest.version, '2.1.1')
-assert.equal(manifest.engines?.dsh, '^0.3.0-rc.4')
+assert.equal(manifest.version, '2.2.0')
+assert.equal(manifest.engines?.dsh, '^0.3.0-rc.4 || ^0.4.0-alpha.1')
 assert.equal(manifest.private, undefined)
 assert.equal(manifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(manifest.author, 'dawn-lc')
@@ -57,7 +57,7 @@ assert.ok(manifest.files.includes('LICENSE'))
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
-assert.equal(rootManifest.version, '2.1.1')
+assert.equal(rootManifest.version, '2.2.0')
 assert.equal(rootManifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
@@ -127,7 +127,7 @@ assert.ok(hostSource.includes('retry-model'), 'Host registers the command')
 assert.ok(clientSource.includes(`'retry-model'`) || clientSource.includes('retry-model'), 'Client bridges the command')
 
 // --- Theme token audit ------------------------------------------------------
-// The aliases the running DSH 0.3.0-rc.4 exposes through Theme.listTokens.
+// The aliases the running DSH 0.4.0-alpha.1 exposes through Theme.listTokens.
 const themeTokens = [
   '--dsw-alias-bg-base',
   '--dsw-alias-bg-layer-1',

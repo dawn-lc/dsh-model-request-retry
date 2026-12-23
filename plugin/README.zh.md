@@ -7,8 +7,8 @@
 | 字段 | 值 |
 |---|---|
 | 名称 | `dsh-model-request-retry` |
-| 版本 | `2.1.1` |
-| DSH | `^0.3.0-rc.4` |
+| 版本 | `2.2.0` |
+| DSH | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` |
 | 分发方式 | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
 | 许可 | [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可） |
 
@@ -16,7 +16,7 @@ bundle 通过 `cordis.patch.yml` 插入一行 Host 配置，并通过 `dsh.clien
 
 ## 组成
 
-Host 半部分（`index.js`）在自动重试策略之后监听 `agent/request-error`。终态失败会保持打开，等用户决定。重试返回 `{ kind: 'retry' }`，Agent 循环在同一个打开的 turn 内重跑该 step；放弃则释放 turn。
+Host 半部分（`index.js`）在 DSH 0.4 监听 `agent/request-finish`，在 DSH 0.3 保留 `agent/request-error`，都在自动重试策略之后运行。成功的 `request-finish` 直接透传，只有 `error`/`aborted` 结束才可能被挂起。终态失败会保持打开，等用户决定。重试返回 `{ kind: 'retry' }`，Agent 循环在同一个打开的 turn 内重跑该 step；放弃则释放 turn。
 
 `/retry-model` 命令负责把 Client 行接到 Host。没有打开的 step 时，它用 `Agent.followup()` 发一条简短用户消息，从现有历史开新 turn。子会话已经不在运行时返回明确错误。
 
@@ -35,7 +35,7 @@ Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Def
 
 ## 兼容性
 
-- DSH `0.3.0-rc.4` 及 0.3 系列更高版本。
+- DSH `0.3.0-rc.4`–`0.3.x`，或 `0.4.0-alpha.1`–`0.4.x`。
 - 可以作为 npm 包 `dsh-model-request-retry` 安装，也可以从本仓库的本地检出安装。
 - 使用运行中 DSH 自带的 Node.js。
 - Client 依赖：`dsh-api-remotes`、`dsh-api-session-controller`、`dsh-client-locale`、`dsh-client-ui-chat`、`dsh-client-ui-conversation`、`dsh-client-ui-slots`。

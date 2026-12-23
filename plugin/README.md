@@ -7,8 +7,8 @@ Package reference for the DSH bundle in `plugin/`. Installation, screenshots, an
 | Field | Value |
 |---|---|
 | Name | `dsh-model-request-retry` |
-| Version | `2.1.1` |
-| DSH | `^0.3.0-rc.4` |
+| Version | `2.2.0` |
+| DSH | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` |
 | Distribution | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
 | License | [MITNC-1.0](LICENSE) (source-available, not OSI-approved) |
 
@@ -16,7 +16,7 @@ The bundle inserts one Host row through `cordis.patch.yml` and loads one Client 
 
 ## How it fits together
 
-The Host half (`index.js`) listens to `agent/request-error` after the automatic retry policies have had their turn. A terminal failure is held open until the user decides. Retry returns `{ kind: 'retry' }`, which makes the agent loop run the same step again inside the open turn. Dismiss releases the turn.
+The Host half (`index.js`) listens to `agent/request-finish` on DSH 0.4 and to `agent/request-error` on DSH 0.3, after the automatic retry policies have had their turn. A successful `request-finish` passes straight through; only an `error`/`aborted` finish is eligible to be held. A terminal failure is held open until the user decides. Retry returns `{ kind: 'retry' }`, which makes the agent loop run the same step again inside the open turn. Dismiss releases the turn.
 
 The `/retry-model` command is the bridge from the Client row to the Host. If no step is open, it calls `Agent.followup()` with a short user message and starts a new turn from the existing history. A child session that is no longer live returns a clear error instead.
 
@@ -35,7 +35,7 @@ The Client half (`client.js`) registers a Conversation Definition keyed by turn 
 
 ## Compatibility
 
-- DSH `0.3.0-rc.4` and later in the 0.3 line.
+- DSH `0.3.0-rc.4`–`0.3.x`, or `0.4.0-alpha.1`–`0.4.x`.
 - Installed as the npm package `dsh-model-request-retry`, or from a local checkout of this repository.
 - Node.js as bundled with the running DSH.
 - Client APIs: `dsh-api-remotes`, `dsh-api-session-controller`, `dsh-client-locale`, `dsh-client-ui-chat`, `dsh-client-ui-conversation`, and `dsh-client-ui-slots`.

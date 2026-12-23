@@ -10,11 +10,12 @@ DeepSeek Harness 会按 provider 或 retry policy 自动重试模型请求。自
 
 失败位置会出现一行提示，带 **重试** 和 **放弃**。重试会重新发起请求；放弃则让本轮正常结束。插件不会在官方重试之外再叠一套自动机制，只在自动策略停止后接管。
 
-已在 DeepSeek Harness `0.3.0-rc.4` 上验证。
+已在 DeepSeek Harness `0.4.0-alpha.1` 上验证。同一份构建保留了
+`0.3.0-rc.4` 的旧事件路径。
 
 ## 要求
 
-- DeepSeek Harness `0.3.0-rc.4` 或 0.3 系列更高版本。
+- DeepSeek Harness `0.3.0-rc.4`–`0.3.x`，或 `0.4.0-alpha.1`–`0.4.x`。
 - 使用 DSH 自带的 Node.js 运行时。插件没有运行时 npm 依赖。
 
 ## 安装

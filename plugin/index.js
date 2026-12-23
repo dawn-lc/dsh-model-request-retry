@@ -1,14 +1,15 @@
 /**
  * Host half of `dsh-model-request-retry`.
  *
- * The agent loop offers every terminal model-request failure to the
- * `agent/request-error` waterfall inside its still-open step. Automatic retry
- * policies (for example the provider's `retryPolicy` executed by
- * `dsh-llm-retry`) run downstream first; when they leave the failure terminal,
- * this plugin keeps the step open until the user presses Retry in the
- * conversation or gives up. The committed `assistant/attempt` event is the
- * Client's durable signal that a failure is waiting here, so no extra session
- * event vocabulary is introduced.
+ * DSH 0.4 reports every finished model attempt through the
+ * `agent/request-finish` waterfall. The legacy `agent/request-error` waterfall
+ * remains registered for DSH 0.3, where `request-finish` does not exist, so a
+ * single build can be installed on either line. Automatic retry policies (for
+ * example the provider's `retryPolicy` executed by `dsh-llm-retry`) run
+ * downstream first; when they leave a failure terminal, this plugin keeps the
+ * step open until the user presses Retry in the conversation or gives up. The
+ * committed `assistant/attempt` event is the Client's durable signal that a
+ * failure is waiting here, so no extra session event vocabulary is introduced.
  *
  * Client entry point: the globally registered `retry-model` command, executed
  * through `ctx.remote.commands.execute()` from the plugin's Client half.
@@ -77,7 +78,7 @@ export function apply(ctx, config) {
 
   /**
    * Suspend one terminal request failure until the user decides.
-   * @param payload - `agent/request-error` payload.
+   * @param payload - the request payload's agent and turn signal.
    * @returns `'retry'` when the user asked to retry the same step, otherwise undefined.
    */
   function holdForUser(payload) {
@@ -132,23 +133,43 @@ export function apply(ctx, config) {
     })
   }
 
-  ctx.on('agent/request-error', async (payload, next) => {
-    // Let every downstream/automatic recovery policy decide first. A retry it
-    // schedules owns the failure; this plugin must not duplicate it.
+  /**
+   * Let every downstream/automatic recovery policy decide first, then hold a
+   * terminal failure for the user.
+   * @param payload - request-error or request-finish payload.
+   * @param next - downstream waterfall continuation.
+   * @param failure - terminal failure from the payload or finish reason.
+   * @param provider - provider name for the diagnostic log.
+   * @returns the downstream action or a manual retry decision.
+   */
+  async function handleFailure(payload, next, failure, provider) {
     const downstream = await next()
-    const { agent, turn, step, provider, failure, signal, retryPolicy } = payload
+    const { agent, turn, step, signal, retryPolicy } = payload
     if (!shouldHold({ downstream, signal, failure, retryPolicy })) return downstream
 
     logger?.debug?.(
       `${LOG_PREFIX} holding a terminal failure for %s turn %d step %d provider %s code %s`,
-      agent.id, turn, step, provider, failureCode(failure),
+      agent.id, turn, step, provider ?? 'unknown', failureCode(failure),
     )
-    const action = await holdForUser(payload)
+    const action = await holdForUser({ agent, signal })
     if (action === 'retry' && !signal.aborted && !lifetime.signal.aborted) {
       logger?.info?.(`${LOG_PREFIX} the user retried the failed request for %s turn %d step %d`, agent.id, turn, step)
       return { kind: 'retry' }
     }
     return downstream
+  }
+
+  // DSH 0.4+: the event fires after every attempt. Successful finishes must
+  // pass straight through; only a failed or aborted attempt can be held.
+  ctx.on('agent/request-finish', async (payload, next) => {
+    const reason = payload?.reason
+    if (reason?.kind !== 'error' && reason?.kind !== 'aborted') return next()
+    return handleFailure(payload, next, reason.failure, payload.config?.provider)
+  })
+
+  // DSH 0.3 compatibility: request-error fires only for failed attempts.
+  ctx.on('agent/request-error', async (payload, next) => {
+    return handleFailure(payload, next, payload.failure, payload.provider)
   })
 
   // One agent leaving the registry must not keep its step suspended.
@@ -172,8 +193,9 @@ export function apply(ctx, config) {
           return { kind: 'success' }
         }
         // The turn already ended (timeout, Stop, restart, or a failure that
-        // bypassed the request-error boundary). Retry starts a new turn from
-        // the existing history; a dismissed row has nothing left to settle.
+        // bypassed the request-error/request-finish boundary). Retry starts a
+        // new turn from the existing history; a dismissed row has nothing left
+        // to settle.
         if (cancel) return { kind: 'success' }
         const targetAgent = target === undefined ? agent : commandCtx.agents.get(target)
         if (targetAgent === undefined || targetAgent === null || typeof targetAgent.followup !== 'function') {

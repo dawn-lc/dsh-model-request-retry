@@ -10,11 +10,12 @@ DeepSeek Harness already retries model requests automatically when the route or 
 
 The row sits at the failed step and offers **Retry** and **Dismiss**. Retry runs the request again. Dismiss lets the turn end. The plugin does not add a second retry system on top of the built-in one; it only takes over after the automatic policies have stopped.
 
-Verified against DeepSeek Harness `0.3.0-rc.4`.
+Verified against DeepSeek Harness `0.4.0-alpha.1`. The same build keeps the
+legacy host path for `0.3.0-rc.4`.
 
 ## Requirements
 
-- DeepSeek Harness `0.3.0-rc.4` or later in the 0.3 line.
+- DeepSeek Harness `0.3.0-rc.4`–`0.3.x`, or `0.4.0-alpha.1`–`0.4.x`.
 - The Node.js runtime bundled with DSH. The plugin has no runtime npm dependencies.
 
 ## Install

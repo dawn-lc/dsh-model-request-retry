@@ -1,6 +1,6 @@
 # 深层比较：DSH 模型请求失败处理插件（同类实现原理与评价）
 
-> 检索日期：2026-12-14；运行环境复核：2026-12-15。对比样本读取自 DeepSeek Harness Desktop `0.3.0-rc.2`（profile `desktop`）；本插件当前已在 `0.3.0-rc.4` 上运行验证。
+> 检索日期：2026-12-14；运行环境复核：2026-12-15。对比样本读取自 DeepSeek Harness Desktop `0.3.0-rc.2`（profile `desktop`）；样本的扩展点描述保留当时版本。本插件当前已在 `0.4.0-alpha.1` 上运行验证；0.4 起改监听 `agent/request-finish`，旧 `agent/request-error` 仅作为 0.3 兼容路径保留。
 > 本文比较对象是「模型请求失败后的恢复」这一场景下的官方执行器与第三方插件，
 > 以及少数相邻场景（消息级回退重发、客户端自动续发）的实现。
 > 第三方信息以当日 GitHub/npm 公开元数据与 README 为准；标注了逐行核对代码的样本除外。
@@ -169,7 +169,7 @@ DSH 的模型请求失败有且只有一个恢复边界：
 | `susices/message-retry` | fork 新会话 | **fork 重发** | 不改原会话 | 手动按钮 | 不涉及 | 未声明 | 不涉及 | 自包含 smoke/behaviour |
 | `Frog755/client-auto-retry` | 纯客户端 | 新轮次（发"继续"） | 用户消息 | 全自动 + 设置 | 不覆盖 | 0.2.x | 不涉及 | 未核对 |
 | `HowBoring/dsh-retry` | 命令/续发 | 新轮次续发 | 未核对 | 手动 | 未核对 | 钉 0.2.1-rc.5 | 未核对 | 未核对 |
-| **本插件** | waterfall（官方后）+ turn/end 回退 | **同 step + turn 结束后持久手动** | **不写新事件** | **手动重试/放弃；默认不超时** | 子代理祖先桥 | **^0.3.0-rc.4**（rc.4 已验证） | AUTH 不入 UI/日志 | protocol/host/client/contract |
+| **本插件** | `agent/request-finish`（0.4）/ `agent/request-error`（0.3），官方后 + turn/end 回退 | **同 step + turn 结束后持久手动** | **不写新事件** | **手动重试/放弃；默认不超时** | 子代理祖先桥 | **`^0.3.0-rc.4 \|\| ^0.4.0-alpha.1`**（0.4.0-alpha.1 已验证） | AUTH 不入 UI/日志 | protocol/host/client/contract |
 
 ## 四、实现原理评述
 
@@ -235,9 +235,10 @@ UI 读取）——aqiu817 的 README 自述其面板会特意"还原官方丢弃
 2026-12 时点：官方执行器随 0.3.0-rc.2 发行；第三方样本中 aqiu817/JnmLee/zxmqq1234/Frog755
 面向 0.2.x，omp-retry 与 TyroneXie 明确钉 `<0.3.0-0`。0.3 的 Chat 节点 hooks
 （`usePresentation` 等）、React 19、会话数据服务迁移对第三方客户端半部有实际影响。
-本插件在 0.3 适配后显式声明 `engines.dsh: ^0.3.0-rc.4`（已在 rc.4 验证），是样本中少数把 0.3 兼容
-写成硬约束的（官方文档明确：写了 engines 就以它为准，DSH 直接拒绝不满足的版本，
-而不是运行时炸掉）。
+本插件显式声明 `engines.dsh: ^0.3.0-rc.4 || ^0.4.0-alpha.1`（已在 0.4.0-alpha.1 验证），
+把兼容范围写成硬约束（官方文档明确：写了 engines 就以它为准，DSH 直接拒绝不满足的版本，
+而不是运行时炸掉）。0.4 的 `agent/request-finish` 对成功尝试也会派发，插件只对
+`error`/`aborted` 结束挂起，其他结束原因原样调用 `next()`。
 
 ## 五、对本项目的评价
 
