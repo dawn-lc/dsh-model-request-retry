@@ -5,7 +5,7 @@
   "type": "module",
   "description": "DeepSeek Harness plugin for manual retry of failed model requests.",
   "author": "dawn-lc",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/dawn-lc/dsh-model-request-retry.git"

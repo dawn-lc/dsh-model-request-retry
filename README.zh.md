@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-model-request-retry.svg)](https://www.npmjs.com/package/dsh-model-request-retry)
 [![CI](https://github.com/dawn-lc/dsh-model-request-retry/actions/workflows/ci.yml/badge.svg)](https://github.com/dawn-lc/dsh-model-request-retry/actions/workflows/ci.yml)
-[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 DeepSeek Harness 会按 provider 或 retry policy 自动重试模型请求。自动重试也放弃之后，这个插件把决定权交回对话。
 
@@ -125,4 +125,4 @@ test/     protocol、Host、Client、契约测试
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。
+本仓库原创内容采用 [MIT + NO CLAUDE 许可证（MITNC-1.0）](LICENSE)。该许可属于 source-available 自定义许可，不是 OSI 认可的开源许可证。`plugin/icon.svg` 中改编自 Lucide 的部分继续适用 ISC License，不按 MITNC-1.0 再许可；见 [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md)。

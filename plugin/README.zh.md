@@ -10,7 +10,7 @@
 | 版本 | `2.1.1` |
 | DSH | `^0.3.0-rc.4` |
 | 分发方式 | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
-| 许可 | MIT |
+| 许可 | [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可） |
 
 bundle 通过 `cordis.patch.yml` 插入一行 Host 配置，并通过 `dsh.client` 加载一个 Client 模块。
 
@@ -55,7 +55,7 @@ Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Def
 | `docs/DETAIL.md`、`docs/DETAIL.zh.md`、`docs/preview.svg` | 详情页和唯一插图 |
 | `docs/COMPARISON.md` | 同类重试插件对比 |
 | `docs/THIRD-PARTY-NOTICES.md` | 图标的 ISC 声明 |
-| `LICENSE` | MIT 许可文本 |
+| `LICENSE` | MITNC-1.0 许可文本 |
 
 ## 测试
 
@@ -78,4 +78,4 @@ npm run check
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。图标改编自 Lucide，适用 ISC License，见 [THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md)。
+本插件原创内容采用 [MIT + NO CLAUDE 许可证（MITNC-1.0）](LICENSE)。该许可属于 source-available 自定义许可，不是 OSI 认可的开源许可证。图标改编自 Lucide，适用 ISC License；相关改编部分不按 MITNC-1.0 再许可，见 [THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md)。

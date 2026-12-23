@@ -6,6 +6,8 @@ The retry ring in `icon.svg` is adapted from the Lucide icon `rotate-cw`
 (https://lucide.dev, https://github.com/lucide-icons/lucide), re-scaled into the
 36-unit grid; the centre sparkle and the blue gradient are this plugin's own.
 
+The adapted Lucide portion remains under the ISC License below and is not relicensed under MITNC-1.0.
+
 ```
 ISC License
 

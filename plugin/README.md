@@ -10,7 +10,7 @@ Package reference for the DSH bundle in `plugin/`. Installation, screenshots, an
 | Version | `2.1.1` |
 | DSH | `^0.3.0-rc.4` |
 | Distribution | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
-| License | MIT |
+| License | [MITNC-1.0](LICENSE) (source-available, not OSI-approved) |
 
 The bundle inserts one Host row through `cordis.patch.yml` and loads one Client module through `dsh.client`.
 
@@ -55,7 +55,7 @@ The Client half (`client.js`) registers a Conversation Definition keyed by turn 
 | `docs/DETAIL.md`, `docs/DETAIL.zh.md`, `docs/preview.svg` | Detail page and its single illustration |
 | `docs/COMPARISON.md` | Survey of other retry plugins |
 | `docs/THIRD-PARTY-NOTICES.md` | ISC attribution for the icon |
-| `LICENSE` | MIT license text |
+| `LICENSE` | MITNC-1.0 license text |
 
 ## Tests
 
@@ -78,4 +78,4 @@ See the [project README](../README.md#limitations) for the full list. The three 
 
 ## License
 
-MIT; see [LICENSE](LICENSE). The icon is adapted from Lucide under the ISC License; see [THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md).
+The plugin's original work is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), a source-available license that is not OSI-approved open source. The icon is adapted from Lucide under the ISC License; the adapted portion remains under ISC and is not relicensed under MITNC-1.0. See [THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md).
