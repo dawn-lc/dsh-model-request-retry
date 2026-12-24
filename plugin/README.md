@@ -7,10 +7,10 @@ Package reference for the DSH bundle in `plugin/`. Installation, screenshots, an
 | Field | Value |
 |---|---|
 | Name | `dsh-model-request-retry` |
-| Version | `2.3.0` |
+| Version | `2.4.0` |
 | DSH | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` |
 | Distribution | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
-| License | [MITNC-1.0](LICENSE) (source-available, not OSI-approved) |
+| License | [MITNC-1.0](LICENSE) for original work (source-available, not OSI-approved); icon includes ISC and MIT portions |
 
 The bundle inserts one Host row through `cordis.patch.yml` and loads one Client module through `dsh.client`.
 
@@ -60,10 +60,10 @@ All four fields are declared `.volatile()` in the Host Config schema and edited 
 | `client.js` | Conversation Definition, row renderer, settings card, locale dictionaries |
 | `cordis.patch.yml` | Inserts the Host row and its default config |
 | `locale/*.json` | Plugin Manager title, description, and detail paths |
-| `icon.svg` | Retry ring adapted from Lucide `rotate-cw` |
+| `icon.svg` | Rounded blue gradient backplate with a white Lucide retry arrow and cyan Tabler bolt |
 | `docs/DETAIL.md`, `docs/DETAIL.zh.md`, `docs/preview.svg` | Detail page and its single illustration |
 | `docs/COMPARISON.md` | Survey of other retry plugins |
-| `docs/THIRD-PARTY-NOTICES.md` | ISC attribution for the icon |
+| `docs/THIRD-PARTY-NOTICES.md` | ISC and MIT attributions for the icon |
 | `LICENSE` | MITNC-1.0 license text |
 
 ## Tests
@@ -87,4 +87,4 @@ See the [project README](../README.md#limitations) for the full list. The three 
 
 ## License
 
-The plugin's original work is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), a source-available license that is not OSI-approved open source. The icon is adapted from Lucide under the ISC License; the adapted portion remains under ISC and is not relicensed under MITNC-1.0. See [THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md).
+The plugin's original work, including the rounded gradient backplate and icon composition, is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), a source-available license that is not OSI-approved open source. The main glyphs are adapted from Lucide `rotate-cw` (ISC) and Tabler Icons Filled `bolt` (MIT); those portions are not relicensed under MITNC-1.0. See [THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md) for the notices and license texts.

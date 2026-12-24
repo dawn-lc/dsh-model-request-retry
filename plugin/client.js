@@ -35,24 +35,24 @@ window.__ModuleLoader__.load({
       '@media (hover:hover){.dsh-mrr-button:not(:disabled):hover{background:var(--dsw-alias-bg-layer-1)}}',
       '.dsh-mrr-status{color:var(--dsw-alias-label-secondary);font-size:12px}',
       '.dsh-mrr-note{color:var(--dsw-alias-label-secondary);margin-top:2px;font-size:12px}',
-      '.dsh-mrr-settings{display:grid;gap:14px;max-width:720px;padding:4px 0 8px}',
-      '.dsh-mrr-settings-head{display:grid;gap:4px}',
-      '.dsh-mrr-settings-title{margin:0;font-size:16px;font-weight:600;color:var(--dsw-alias-label-primary)}',
-      '.dsh-mrr-settings-intro{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
-      '.dsh-mrr-fields{display:grid;gap:10px}',
-      '.dsh-mrr-field{display:grid;grid-template-columns:minmax(160px,1fr) 160px;gap:8px 16px;align-items:center}',
-      '.dsh-mrr-field label{color:var(--dsw-alias-label-primary);font-size:13px}',
-      '.dsh-mrr-input{box-sizing:border-box;width:100%;height:30px;padding:0 8px;border-radius:var(--dsw-radius-sm,8px);border:.5px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}',
-      '.dsh-mrr-input:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px}',
-      '.dsh-mrr-input:disabled{opacity:.55}',
-      '.dsh-mrr-settings-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
-      '.dsh-mrr-settings-save{box-sizing:border-box;height:30px;padding:0 14px;border-radius:var(--dsw-radius-sm,8px);border:1px solid var(--dsw-alias-brand-primary);background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:13px;cursor:pointer}',
-      '.dsh-mrr-settings-save:disabled{opacity:.55;cursor:default}',
-      '.dsh-mrr-settings-save:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px}',
-      '.dsh-mrr-settings-notice{color:var(--dsw-alias-label-secondary);font-size:12px}',
-      '.dsh-mrr-settings-notice[data-kind="error"]{color:var(--dsw-alias-state-error-primary)}',
-      '.dsh-mrr-settings-notice[data-kind="ok"]{color:var(--dsw-alias-state-success-primary)}',
-      '@media (max-width:600px){.dsh-mrr-field{grid-template-columns:1fr;gap:4px}}',
+      '.dsh-mrr-settings{box-sizing:border-box;display:flex;flex-direction:column;width:100%;max-width:960px;padding:4px 0;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mrr-settings-group{display:flex;flex-direction:column}',
+      '.dsh-mrr-settings-title{margin:0;color:inherit;font-size:16px;font-weight:600;line-height:24px;letter-spacing:.01em}',
+      '.dsh-mrr-settings-intro{margin:4px 0 0;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}',
+      '.dsh-mrr-settings-fields{display:flex;flex-direction:column}',
+      '.dsh-mrr-field{display:flex;flex-direction:column}',
+      '.dsh-mrr-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:10px 0}',
+      '.dsh-mrr-label{min-width:0;font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mrr-input{box-sizing:border-box;flex:none;width:118px;height:32px;margin:0;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:30px;font-variant-numeric:tabular-nums;text-align:right;outline:none}',
+      '.dsh-mrr-input:focus{border-color:var(--dsw-alias-brand-primary)}',
+      '.dsh-mrr-input:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary));outline-offset:2px}',
+      '.dsh-mrr-input[aria-invalid="true"]{border-color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-mrr-input:disabled{opacity:.5;cursor:default}',
+      '.dsh-mrr-field-error{margin:0 0 4px;font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-mrr-settings-note{margin:0 0 6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
+      '.dsh-mrr-settings-foot{margin-top:14px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
+      '.dsh-mrr-settings-foot.is-error{color:var(--dsw-alias-state-error-primary)}',
+      '@media (max-width:520px){.dsh-mrr-row{gap:14px}}',
     ].join('')
 
     const en = {
@@ -73,6 +73,7 @@ window.__ModuleLoader__.load({
       'error.noAgent': 'Retry is unavailable: the failed session is no longer live.',
       'settings.title': 'Retry settings',
       'settings.intro': 'Automatic retries run after built-in policies. Billing, auth, content, context, and configuration errors are never retried automatically.',
+      'settings.autoSave': 'Changes save automatically and apply immediately. No restart is needed.',
       'settings.timeoutMs': 'Wait for the user (ms)',
       'settings.autoRetryMax': 'Automatic retries',
       'settings.autoRetryInitialDelayMs': 'First delay (ms)',
@@ -105,6 +106,7 @@ window.__ModuleLoader__.load({
       'error.noAgent': '无法重试：失败的会话已不在运行。',
       'settings.title': '重试设置',
       'settings.intro': '自动重试在内置策略之后运行。计费、鉴权、内容审核、上下文和配置错误不会自动重试。',
+      'settings.autoSave': '更改会自动保存并立即生效，无需重启。',
       'settings.timeoutMs': '等待用户决定（毫秒）',
       'settings.autoRetryMax': '自动重试次数',
       'settings.autoRetryInitialDelayMs': '首次延迟（毫秒）',
@@ -137,6 +139,7 @@ window.__ModuleLoader__.load({
       'error.noAgent': '再試行できません：失敗したセッションはもう稼働していません。',
       'settings.title': '再試行設定',
       'settings.intro': '自動再試行は組み込みポリシーの後に実行されます。課金、認証、コンテンツ、コンテキスト、設定のエラーは自動再試行されません。',
+      'settings.autoSave': '変更は自動的に保存され、すぐに反映されます。再起動は不要です。',
       'settings.timeoutMs': 'ユーザーを待つ時間（ミリ秒）',
       'settings.autoRetryMax': '自動再試行回数',
       'settings.autoRetryInitialDelayMs': '初回遅延（ミリ秒）',
@@ -169,6 +172,7 @@ window.__ModuleLoader__.load({
       'error.noAgent': 'No se puede reintentar: la sesión fallida ya no está activa.',
       'settings.title': 'Configuración de reintentos',
       'settings.intro': 'Los reintentos automáticos se ejecutan después de las políticas integradas. Los errores de facturación, autenticación, contenido, contexto y configuración nunca se reintentan.',
+      'settings.autoSave': 'Los cambios se guardan automáticamente y se aplican de inmediato. No es necesario reiniciar.',
       'settings.timeoutMs': 'Tiempo de espera del usuario (ms)',
       'settings.autoRetryMax': 'Reintentos automáticos',
       'settings.autoRetryInitialDelayMs': 'Primer retardo (ms)',
@@ -201,6 +205,7 @@ window.__ModuleLoader__.load({
       'error.noAgent': "Impossible de réessayer : la session en échec n'est plus active.",
       'settings.title': 'Paramètres de nouvelle tentative',
       'settings.intro': 'Les tentatives automatiques s’exécutent après les politiques intégrées. Les erreurs de facturation, d’authentification, de contenu, de contexte et de configuration ne sont jamais réessayées.',
+      'settings.autoSave': 'Les modifications sont enregistrées automatiquement et s’appliquent immédiatement. Aucun redémarrage nécessaire.',
       'settings.timeoutMs': 'Délai d’attente de l’utilisateur (ms)',
       'settings.autoRetryMax': 'Tentatives automatiques',
       'settings.autoRetryInitialDelayMs': 'Premier délai (ms)',
@@ -233,6 +238,7 @@ window.__ModuleLoader__.load({
       'error.noAgent': 'Wiederholung nicht möglich: Die fehlgeschlagene Sitzung ist nicht mehr aktiv.',
       'settings.title': 'Wiederholungseinstellungen',
       'settings.intro': 'Automatische Wiederholungen laufen nach den integrierten Richtlinien. Abrechnungs-, Authentifizierungs-, Inhalts-, Kontext- und Konfigurationsfehler werden nie automatisch wiederholt.',
+      'settings.autoSave': 'Änderungen werden automatisch gespeichert und sofort angewendet. Kein Neustart nötig.',
       'settings.timeoutMs': 'Wartezeit auf Benutzer (ms)',
       'settings.autoRetryMax': 'Automatische Wiederholungen',
       'settings.autoRetryInitialDelayMs': 'Erste Verzögerung (ms)',
@@ -265,6 +271,7 @@ window.__ModuleLoader__.load({
       'error.noAgent': 'Повтор невозможен: сессия с ошибкой больше не активна.',
       'settings.title': 'Настройки повтора',
       'settings.intro': 'Автоматические повторы запускаются после встроенных политик. Ошибки оплаты, аутентификации, контента, контекста и конфигурации никогда не повторяются автоматически.',
+      'settings.autoSave': 'Изменения сохраняются автоматически и сразу применяются. Перезапуск не требуется.',
       'settings.timeoutMs': 'Ожидание пользователя (мс)',
       'settings.autoRetryMax': 'Автоматические повторы',
       'settings.autoRetryInitialDelayMs': 'Первая задержка (мс)',
@@ -297,6 +304,7 @@ window.__ModuleLoader__.load({
       'error.noAgent': 'Não é possível tentar novamente: a sessão com falha não está mais ativa.',
       'settings.title': 'Configurações de nova tentativa',
       'settings.intro': 'As novas tentativas automáticas são executadas após as políticas integradas. Erros de cobrança, autenticação, conteúdo, contexto e configuração nunca são repetidos automaticamente.',
+      'settings.autoSave': 'As alterações são salvas automaticamente e aplicadas imediatamente. Não é necessário reiniciar.',
       'settings.timeoutMs': 'Tempo de espera do usuário (ms)',
       'settings.autoRetryMax': 'Novas tentativas automáticas',
       'settings.autoRetryInitialDelayMs': 'Primeiro atraso (ms)',
@@ -731,17 +739,13 @@ window.__ModuleLoader__.load({
       const subscribe = React.useCallback((listener) => configForm.subscribe(listener), [configForm])
       const readSnapshot = React.useCallback(() => configForm.getSnapshot(), [configForm])
       const snapshot = React.useSyncExternalStore(subscribe, readSnapshot, readSnapshot)
-      const [draft, setDraft] = React.useState(null)
+      const [drafts, setDrafts] = React.useState({})
+      const [invalid, setInvalid] = React.useState(null)
+      const [busyField, setBusyField] = React.useState(null)
       const [notice, setNotice] = React.useState(null)
-      const [busy, setBusy] = React.useState(false)
-      const revision = snapshot.revision
-
-      React.useEffect(() => {
-        setDraft(null)
-      }, [revision])
 
       const style = h('style', { key: 'style', children: CSS })
-      const header = h('div', { key: 'head', className: 'dsh-mrr-settings-head' }, [
+      const header = h('div', { key: 'head', className: 'dsh-mrr-settings-group' }, [
         h('h3', { key: 'title', className: 'dsh-mrr-settings-title', children: t('settings.title') }),
         h('p', { key: 'intro', className: 'dsh-mrr-settings-intro', children: t('settings.intro') }),
       ])
@@ -750,47 +754,63 @@ window.__ModuleLoader__.load({
           style,
           h('div', { key: 'panel', className: 'dsh-mrr-settings' }, [
             header,
-            h('p', { key: 'state', className: 'dsh-mrr-settings-notice', role: 'status', children: t(snapshot.status === 'loading' ? 'settings.loading' : 'settings.unavailable') }),
+            h('p', { key: 'state', className: 'dsh-mrr-settings-note', role: 'status', children: t(snapshot.status === 'loading' ? 'settings.loading' : 'settings.unavailable') }),
           ]),
         ])
       }
 
       const writable = snapshot.writable === true
-      const source = draft ?? snapshot.value
-      const change = (key, value) => {
-        setDraft({ ...source, [key]: value })
+      const busy = busyField !== null
+      const currentNumber = key => snapshot.value[key] ?? SETTINGS_DEFAULTS[key]
+      const textOf = key => {
+        const draft = drafts[key]
+        return typeof draft === 'string' ? draft : String(currentNumber(key))
       }
-      const save = async () => {
+      const clearDraft = key => {
+        setDrafts(previous => {
+          if (!(key in previous)) return previous
+          const next = { ...previous }
+          delete next[key]
+          return next
+        })
+      }
+      const change = (key, value) => {
+        setDrafts(previous => ({ ...previous, [key]: value }))
+        if (invalid === key) setInvalid(null)
+        if (notice !== null) setNotice(null)
+      }
+      // Each numeric field saves itself on blur or Enter, like the single
+      // numeric preference in dsh-change. A rejected draft stays visible
+      // with its inline error and the last accepted value remains in effect.
+      const commit = async field => {
         if (busy || !writable) return
-        const next = {}
-        for (const field of SETTINGS_FIELDS) {
-          const raw = source[field.key] ?? SETTINGS_DEFAULTS[field.key]
-          const text = typeof raw === 'string' ? raw.trim() : String(raw)
-          const value = Number(text)
-          if (text === '' || !Number.isInteger(value) || value < field.min || value > field.max) {
-            setNotice('invalid')
-            return
-          }
-          next[field.key] = value
+        const draft = drafts[field.key]
+        if (typeof draft !== 'string') return
+        const text = draft.trim()
+        const value = Number(text)
+        if (text === '' || !Number.isFinite(value) || !Number.isInteger(value) || value < field.min || value > field.max) {
+          setInvalid(field.key)
+          return
         }
-        setBusy(true)
+        setInvalid(null)
+        if (value === Number(currentNumber(field.key))) {
+          clearDraft(field.key)
+          return
+        }
+        setBusyField(field.key)
         setNotice(null)
         try {
-          const accepted = await configForm.mutate(SETTINGS_FIELDS.map((field) => ({
-            op: 'set',
-            path: [field.key],
-            value: next[field.key],
-          })), snapshot.revision)
+          const accepted = await configForm.set(field.key, value)
           if (accepted) {
-            setDraft(next)
             setNotice('saved')
+            clearDraft(field.key)
           } else {
             setNotice('failed')
           }
         } catch (_error) {
           setNotice('failed')
         } finally {
-          setBusy(false)
+          setBusyField(null)
         }
       }
 
@@ -798,49 +818,74 @@ window.__ModuleLoader__.load({
         style,
         h('div', { key: 'panel', className: 'dsh-mrr-settings' }, [
           header,
-          h('div', { key: 'fields', className: 'dsh-mrr-fields' }, SETTINGS_FIELDS.map((field) => h('div', {
+          writable ? null : h('p', { key: 'readonly', className: 'dsh-mrr-settings-note', role: 'status', children: t('settings.readOnly') }),
+          h('div', { key: 'fields', className: 'dsh-mrr-settings-fields' }, SETTINGS_FIELDS.map((field) => h('div', {
             key: field.key,
             className: 'dsh-mrr-field',
           }, [
-            h('label', { key: 'label', htmlFor: 'dsh-mrr-setting-' + field.key, children: t('settings.' + field.key) }),
-            h('input', {
-              key: 'input',
-              id: 'dsh-mrr-setting-' + field.key,
-              className: 'dsh-mrr-input',
-              type: 'number',
-              min: field.min,
-              max: field.max,
-              step: field.step,
-              inputMode: 'numeric',
-              disabled: busy || !writable,
-              value: source[field.key] ?? SETTINGS_DEFAULTS[field.key],
-              onChange: (event) => change(field.key, event.target.value),
-            }),
+            h('div', { key: 'row', className: 'dsh-mrr-row' }, [
+              h('label', {
+                key: 'label',
+                id: 'dsh-mrr-setting-' + field.key + '-label',
+                className: 'dsh-mrr-label',
+                htmlFor: 'dsh-mrr-setting-' + field.key,
+                children: t('settings.' + field.key),
+              }),
+              h('input', {
+                key: 'input',
+                id: 'dsh-mrr-setting-' + field.key,
+                className: 'dsh-mrr-input',
+                type: 'text',
+                inputMode: 'numeric',
+                autoComplete: 'off',
+                spellCheck: false,
+                min: field.min,
+                max: field.max,
+                step: field.step,
+                'data-model-request-retry-setting': field.key,
+                'aria-describedby': invalid === field.key ? 'dsh-mrr-setting-' + field.key + '-error' : undefined,
+                'aria-invalid': invalid === field.key || undefined,
+                disabled: busy || !writable,
+                value: textOf(field.key),
+                onFocus: () => { if (invalid === field.key) setInvalid(null) },
+                onChange: (event) => change(field.key, event.target.value),
+                onBlur: () => { void commit(field) },
+                onKeyDown: (event) => {
+                  if (busy || !writable) return
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    event.currentTarget.blur()
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault()
+                    clearDraft(field.key)
+                    if (invalid === field.key) setInvalid(null)
+                  }
+                },
+              }),
+            ]),
+            invalid === field.key
+              ? h('p', {
+                key: 'error',
+                id: 'dsh-mrr-setting-' + field.key + '-error',
+                className: 'dsh-mrr-field-error',
+                role: 'alert',
+                children: t('settings.invalid'),
+              })
+              : null,
           ]))),
-          h('div', { key: 'foot', className: 'dsh-mrr-settings-foot' }, [
-            h('button', {
-              key: 'save',
-              type: 'button',
-              className: 'dsh-mrr-settings-save',
-              disabled: busy || !writable,
-              onClick: save,
-              children: busy ? t('settings.saving') : t('settings.save'),
-            }),
-            notice === null ? null : h('span', {
-              key: 'notice',
-              className: 'dsh-mrr-settings-notice',
-              role: 'status',
-              'aria-live': 'polite',
-              'data-kind': notice === 'saved' ? 'ok' : 'error',
-              children: t('settings.' + notice),
-            }),
-            writable ? null : h('span', {
-              key: 'readonly',
-              className: 'dsh-mrr-settings-notice',
-              role: 'status',
-              children: t('settings.readOnly'),
-            }),
-          ]),
+          h('div', {
+            key: 'foot',
+            className: 'dsh-mrr-settings-foot' + (notice === 'failed' ? ' is-error' : ''),
+            role: notice === 'failed' ? 'alert' : 'status',
+            'aria-live': 'polite',
+            'data-kind': notice === 'saved' ? 'ok' : notice === 'failed' ? 'error' : undefined,
+          }, busy
+            ? t('settings.saving')
+            : notice === 'saved'
+              ? t('settings.saved')
+              : notice === 'failed'
+                ? t('settings.failed')
+                : t('settings.autoSave')),
         ]),
       ])
     }

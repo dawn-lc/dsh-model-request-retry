@@ -1,14 +1,17 @@
 <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Model request retry">
-  <!-- Retry ring adapted from Lucide "rotate-cw" (https://lucide.dev), ISC License; see docs/THIRD-PARTY-NOTICES.md -->
+  <!-- Main glyphs: Lucide "rotate-cw" (lucide-static 1.96.0, ISC) and Tabler Icons Filled "bolt" (@tabler/icons 3.61.0, MIT). Adapted and recolored on this plugin's gradient backplate; see docs/THIRD-PARTY-NOTICES.md. -->
   <defs>
-    <linearGradient id="retry-ring" x1="7" y1="5" x2="29" y2="32" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#67C7FE"/>
-      <stop offset="1" stop-color="#3F77D8"/>
+    <linearGradient id="retry-backplate" x1="18" y1="7" x2="18" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6BD1FF"/>
+      <stop offset="1" stop-color="#3554E4"/>
     </linearGradient>
   </defs>
-  <g stroke="url(#retry-ring)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M29.7 18a11.7 11.7 0 1 1-11.7-11.7c3.28 0 6.41 1.3 8.76 3.56L29.7 12.8"/>
-    <path d="M29.7 6.3v6.5h-6.5"/>
+  <rect x="7" y="7" width="22" height="22" rx="4" fill="url(#retry-backplate)" fill-opacity="0.88"/>
+  <g transform="translate(8.7397 8.7397) scale(0.7717)" fill="none" stroke="#FFFFFF" stroke-width="2.138" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+    <path d="M21 3v5h-5" />
   </g>
-  <path d="M18 14.1C18.45 16.25 19.75 17.55 21.9 18C19.75 18.45 18.45 19.75 18 21.9C17.55 19.75 16.25 18.45 14.1 18C16.25 17.55 17.55 16.25 18 14.1Z" fill="url(#retry-ring)"/>
+  <g transform="translate(13.85 13.85) scale(0.345833)" fill="#78EDFA">
+    <path d="M13 2l.018 .001l.016 .001l.083 .005l.011 .002h.011l.038 .009l.052 .008l.016 .006l.011 .001l.029 .011l.052 .014l.019 .009l.015 .004l.028 .014l.04 .017l.021 .012l.022 .01l.023 .015l.031 .017l.034 .024l.018 .011l.013 .012l.024 .017l.038 .034l.022 .017l.008 .01l.014 .012l.036 .041l.026 .027l.006 .009c.12 .147 .196 .322 .218 .513l.001 .012l.002 .041l.004 .064v6h5a1 1 0 0 1 .868 1.497l-.06 .091l-8 11c-.568 .783 -1.808 .38 -1.808 -.588v-6h-5a1 1 0 0 1 -.868 -1.497l.06 -.091l8 -11l.01 -.013l.018 -.024l.033 -.038l.018 -.022l.009 -.008l.013 -.014l.04 -.036l.028 -.026l.008 -.006a1 1 0 0 1 .402 -.199l.011 -.001l.027 -.005l.074 -.013l.011 -.001l.041 -.002z" />
+  </g>
 </svg>

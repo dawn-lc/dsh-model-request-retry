@@ -71,7 +71,17 @@ export function mountClient(plugin, sessions) {
     },
     async mutate(ops, revision) {
       captured.formMutations.push({ ops, revision })
+      if (captured.formError !== undefined) throw captured.formError
+      if (captured.formRefuse === true) return false
+      for (const op of ops) {
+        if (op.op === 'set' && Array.isArray(op.path) && op.path.length === 1) {
+          formSnapshot.value = { ...formSnapshot.value, [op.path[0]]: op.value }
+        }
+      }
       return true
+    },
+    async set(field, value) {
+      return this.mutate([{ op: 'set', path: [field], value }], formSnapshot.revision)
     },
   }
   captured.configForm = configForm

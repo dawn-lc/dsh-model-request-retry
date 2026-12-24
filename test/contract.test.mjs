@@ -11,7 +11,7 @@ const pluginDir = path.join(repoRoot, 'plugin')
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-model-request-retry')
-assert.equal(manifest.version, '2.3.0')
+assert.equal(manifest.version, '2.4.0')
 assert.equal(manifest.engines?.dsh, '^0.3.0-rc.4 || ^0.4.0-alpha.1')
 assert.equal(manifest.private, undefined)
 assert.equal(manifest.license, 'SEE LICENSE IN LICENSE')
@@ -59,22 +59,32 @@ assert.ok(manifest.files.includes('LICENSE'))
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
-assert.equal(rootManifest.version, '2.3.0')
+assert.equal(rootManifest.version, '2.4.0')
 assert.equal(rootManifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
 
-// The retry ring is adapted from Lucide, so the attribution travels with the
-// artwork and the icon references it.
+// The current icon is a composite of two attributed library glyphs on an
+// original gradient backplate. The earlier Lucide-only ring is historical.
 const notices = fs.readFileSync(path.join(pluginDir, 'docs', 'THIRD-PARTY-NOTICES.md'), 'utf8')
-assert.match(notices, /Lucide/)
-assert.match(notices, /ISC License/)
+assert.match(notices, /Current icon \(2\.4\.0 and later\)/)
+assert.match(notices, /Lucide — `rotate-cw` \(ISC\)/)
+assert.match(notices, /Tabler Icons — Filled `bolt` \(MIT\)/)
+assert.match(notices, /ISC License[\s\S]*Copyright \(c\) 2026 Lucide Icons and Contributors/)
+assert.match(notices, /MIT License[\s\S]*Copyright \(c\) 2020-2026 Paweł Kuna/)
+assert.match(notices, /Historical notice \(versions before 2\.4\.0\)/)
 const icon = fs.readFileSync(path.join(pluginDir, 'icon.svg'), 'utf8')
-assert.match(icon, /^<svg/)
+assert.match(icon, /^<svg[^>]*width="36"[^>]*height="36"[^>]*viewBox="0 0 36 36"/)
 assert.match(icon, /<\/svg>/)
-assert.match(icon, /Lucide/)
-assert.match(icon, /THIRD-PARTY-NOTICES\.md/)
+assert.match(icon, /Lucide "rotate-cw".*ISC/)
+assert.match(icon, /Tabler Icons Filled "bolt".*MIT/)
+assert.match(icon, /linearGradient id="retry-backplate"/)
+assert.match(icon, /fill="url\(#retry-backplate\)"/)
+assert.match(icon, /stroke="#FFFFFF"/, 'the Lucide retry ring is the white foreground mark')
+assert.match(icon, /fill="#78EDFA"/, 'the Tabler bolt is the cyan foreground accent')
+assert.ok(!/href=|stroke="url/.test(icon), 'the icon has no external or gradient-stroked geometry')
 assert.ok(!/<script/i.test(icon), 'the icon carries no script')
+assert.ok(Buffer.byteLength(icon) <= 256 * 1024, 'the icon stays under the plugin limit')
 
 // The patch row config names the schema field with its default.
 const patch = fs.readFileSync(path.join(pluginDir, 'cordis.patch.yml'), 'utf8')
@@ -149,6 +159,7 @@ const themeTokens = [
   '--dsw-alias-label-primary',
   '--dsw-alias-label-secondary',
   '--dsw-alias-state-error-primary',
+  '--dsw-alias-state-business-primary',
   '--dsw-alias-state-idle-primary',
   '--dsw-alias-state-success-primary',
   '--dsw-alias-state-warn-primary',

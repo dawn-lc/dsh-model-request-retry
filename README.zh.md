@@ -90,7 +90,7 @@ bundle 插入一行 Host 配置，默认值如下：
 
 这些值会在 Config 检查器中校验，并在激活时再次钳制。没人处理的失败会让本轮一直打开；如果运行无人值守会话且不希望这样，请设置一个有限超时。
 
-同样的四个字段也出现在 **Plugins** > **dsh-model-request-retry** > **Configuration** 的设置卡片里。卡片通过 DSH `configForms` 实时保存，带数值边界校验；profile 不允许写入时显示只读状态。
+同样的四个字段也出现在 **插件 → 模型请求重试 → 设置** 的卡片里，外观与其他自维护插件一致。每个数值输入框在失焦或按 `Enter` 时通过 DSH `configForms` 自动保存，按 `Esc` 放弃草稿；不合法或超出范围的输入会在该字段下方就地提示且不写入配置。保存成功显示「已保存」，失败时保留上一个有效值并提示失败；profile 不允许写入时显示只读状态并禁用输入。
 
 没有 provider 过滤。任何到达 Agent 循环终态失败边界的模型路由都会出现该行。
 
@@ -138,8 +138,8 @@ test/     protocol、Host、Client、契约测试
 
 ## 致谢
 
-`plugin/icon.svg` 中的重试图标改编自 Lucide 的 `rotate-cw`。Lucide 使用 ISC License，详见 [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md)。
+`plugin/icon.svg` 在插件的圆角蓝渐变底衬上，以白色前景使用 Lucide `rotate-cw` 重试箭头（lucide-static 1.96.0，ISC），以青色前景使用 Tabler Icons Filled `bolt`（3.61.0，MIT）。第三方字形继续适用各自许可，不按 MITNC-1.0 再许可；先前版本使用了另一种 Lucide 派生圆环，署名与许可全文见 [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md)。
 
 ## 许可
 
-本仓库原创内容采用 [MIT + NO CLAUDE 许可证（MITNC-1.0）](LICENSE)。该许可属于 source-available 自定义许可，不是 OSI 认可的开源许可证。`plugin/icon.svg` 中改编自 Lucide 的部分继续适用 ISC License，不按 MITNC-1.0 再许可；见 [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md)。
+本仓库原创内容（包括 `plugin/icon.svg` 中的渐变底衬与组合）采用 [MIT + NO CLAUDE 许可证（MITNC-1.0）](LICENSE)。该许可属于 source-available 自定义许可，不是 OSI 认可的开源许可证。改编自 Lucide 与 Tabler 的字形分别继续适用 ISC 与 MIT 许可，详见 [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md)。

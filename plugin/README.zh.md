@@ -7,10 +7,10 @@
 | 字段 | 值 |
 |---|---|
 | 名称 | `dsh-model-request-retry` |
-| 版本 | `2.3.0` |
+| 版本 | `2.4.0` |
 | DSH | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` |
 | 分发方式 | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
-| 许可 | [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可） |
+| 许可 | 原创部分为 [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可）；图标另含 ISC 与 MIT 部分 |
 
 bundle 通过 `cordis.patch.yml` 插入一行 Host 配置，并通过 `dsh.client` 加载一个 Client 模块。
 
@@ -60,10 +60,10 @@ Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Def
 | `client.js` | Conversation Definition、行渲染、设置卡片、locale 字典 |
 | `cordis.patch.yml` | 插入 Host 行和默认配置 |
 | `locale/*.json` | Plugin Manager 标题、描述、详情页路径 |
-| `icon.svg` | 改编自 Lucide `rotate-cw` 的重试图标 |
+| `icon.svg` | 圆角蓝渐变底衬，白色 Lucide 重试箭头与青色 Tabler 闪电 |
 | `docs/DETAIL.md`、`docs/DETAIL.zh.md`、`docs/preview.svg` | 详情页和唯一插图 |
 | `docs/COMPARISON.md` | 同类重试插件对比 |
-| `docs/THIRD-PARTY-NOTICES.md` | 图标的 ISC 声明 |
+| `docs/THIRD-PARTY-NOTICES.md` | 图标的 ISC 与 MIT 声明 |
 | `LICENSE` | MITNC-1.0 许可文本 |
 
 ## 测试
@@ -87,4 +87,4 @@ npm run check
 
 ## 许可
 
-本插件原创内容采用 [MIT + NO CLAUDE 许可证（MITNC-1.0）](LICENSE)。该许可属于 source-available 自定义许可，不是 OSI 认可的开源许可证。图标改编自 Lucide，适用 ISC License；相关改编部分不按 MITNC-1.0 再许可，见 [THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md)。
+本插件原创内容（包括圆角渐变底衬与图标组合）采用 [MIT + NO CLAUDE 许可证（MITNC-1.0）](LICENSE)。该许可属于 source-available 自定义许可，不是 OSI 认可的开源许可证。主字形改编自 Lucide `rotate-cw`（ISC）与 Tabler Icons Filled `bolt`（MIT），这些部分不按 MITNC-1.0 再许可。声明与许可全文见 [THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md)。

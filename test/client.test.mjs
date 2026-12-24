@@ -468,30 +468,86 @@ await Promise.resolve()
 await Promise.resolve()
 assert.match(hookState.values[2], /something broke/)
 
-// The configuration card is registered in the bundle configuration slot and
-// saves all four fields through the ConfigForms mutation API.
+// The configuration card is registered in the bundle configuration slot. Each
+// numeric field saves itself on blur through ConfigForms.set, with no separate
+// Save button or batch draft.
 hookState.index = 0
 hookState.values = []
 const settingsPanel = ConfigPanel({ configForm: rendered.configForm, t: translate })
-const settingsInputs = collect(settingsPanel, (node) => node.type === 'input')
+let settingsInputs = collect(settingsPanel, (node) => node.type === 'input')
 assert.equal(settingsInputs.length, 4)
 assert.match(textOf(settingsPanel), /Retry settings/)
 assert.match(textOf(settingsPanel), /Automatic retries/)
-assert.equal(settingsInputs[1].props.value, 3)
+assert.match(textOf(settingsPanel), /Changes save automatically/)
+assert.equal(collect(settingsPanel, (node) => node.type === 'button').length, 0)
+assert.ok(settingsInputs.every((input) => input.props.type === 'text' && input.props.inputMode === 'numeric'))
+assert.equal(settingsInputs[1].props.value, '3')
 
+settingsInputs[1].props.onFocus()
 settingsInputs[1].props.onChange({ target: { value: '5' } })
 hookState.index = 0
 const settingsPanelEdited = ConfigPanel({ configForm: rendered.configForm, t: translate })
-const settingsButtons = collect(settingsPanelEdited, (node) => node.type === 'button')
-settingsButtons[0].props.onClick()
-await Promise.resolve()
-await Promise.resolve()
+settingsInputs = collect(settingsPanelEdited, (node) => node.type === 'input')
+assert.equal(settingsInputs[1].props.value, '5')
+const savingSettings = settingsInputs[1].props.onBlur()
+hookState.index = 0
+const settingsPanelSaving = ConfigPanel({ configForm: rendered.configForm, t: translate })
+assert.match(textOf(settingsPanelSaving), /Saving/)
+assert.ok(collect(settingsPanelSaving, (node) => node.type === 'input').every((input) => input.props.disabled === true))
+await savingSettings
 await new Promise((resolve) => setTimeout(resolve, 0))
 assert.equal(rendered.formMutations.length, 1)
-assert.equal(rendered.formMutations[0].ops.length, 4)
-assert.equal(rendered.formMutations[0].ops.map((op) => op.path[0]).join(','), 'timeoutMs,autoRetryMax,autoRetryInitialDelayMs,autoRetryMaxDelayMs')
-assert.equal(rendered.formMutations[0].ops[1].value, 5)
-assert.equal(hookState.values[1], 'saved')
+assert.equal(rendered.formMutations[0].ops.length, 1)
+assert.equal(rendered.formMutations[0].ops[0].path[0], 'autoRetryMax')
+assert.equal(rendered.formMutations[0].ops[0].value, 5)
+hookState.index = 0
+const settingsPanelSaved = ConfigPanel({ configForm: rendered.configForm, t: translate })
+assert.match(textOf(settingsPanelSaved), /Saved/)
+settingsInputs = collect(settingsPanelSaved, (node) => node.type === 'input')
+assert.equal(settingsInputs[1].props.value, '5')
+assert.equal(settingsInputs[1].props.disabled, false)
+
+// An out-of-range draft stays visible with inline feedback and performs no
+// write. Escape discards it and restores the accepted value.
+settingsInputs[1].props.onFocus()
+settingsInputs[1].props.onChange({ target: { value: '999' } })
+hookState.index = 0
+const invalidPanel = ConfigPanel({ configForm: rendered.configForm, t: translate })
+const invalidInput = collect(invalidPanel, (node) => node.type === 'input')[1]
+assert.equal(invalidInput.props.value, '999')
+await invalidInput.props.onBlur()
+assert.equal(rendered.formMutations.length, 1)
+hookState.index = 0
+const invalidNotice = ConfigPanel({ configForm: rendered.configForm, t: translate })
+assert.match(textOf(invalidNotice), /Enter a valid value/)
+assert.ok(JSON.stringify(invalidNotice).includes('"role":"alert"'))
+const invalidAgain = collect(invalidNotice, (node) => node.type === 'input')[1]
+assert.equal(invalidAgain.props.value, '999')
+assert.equal(invalidAgain.props['aria-invalid'], true)
+invalidAgain.props.onKeyDown({ key: 'Escape', preventDefault() {} })
+hookState.index = 0
+const escaped = ConfigPanel({ configForm: rendered.configForm, t: translate })
+assert.equal(collect(escaped, (node) => node.type === 'input')[1].props.value, '5')
+assert.doesNotMatch(textOf(escaped), /Enter a valid value/)
+
+// A refused write keeps the last accepted value in effect and reports failure.
+rendered.formRefuse = true
+hookState.index = 0
+let failurePanel = ConfigPanel({ configForm: rendered.configForm, t: translate })
+let failureInputs = collect(failurePanel, (node) => node.type === 'input')
+failureInputs[0].props.onChange({ target: { value: '120000' } })
+hookState.index = 0
+failurePanel = ConfigPanel({ configForm: rendered.configForm, t: translate })
+failureInputs = collect(failurePanel, (node) => node.type === 'input')
+await failureInputs[0].props.onBlur()
+await new Promise((resolve) => setTimeout(resolve, 0))
+hookState.index = 0
+const failureTree = ConfigPanel({ configForm: rendered.configForm, t: translate })
+assert.match(textOf(failureTree), /Save failed/)
+assert.ok(JSON.stringify(failureTree).includes('"data-kind":"error"'))
+assert.equal(rendered.configForm.getSnapshot().value.timeoutMs, 0)
+assert.equal(collect(failureTree, (node) => node.type === 'input')[0].props.value, '120000')
+delete rendered.formRefuse
 
 console.log('client half: row rendering tests passed')
 

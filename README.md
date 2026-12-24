@@ -91,7 +91,7 @@ The automatic-retry settings are:
 
 Values are validated in the Config inspector and clamped again at activation. A failure that is never answered keeps its turn open, so set a finite timeout if you run unattended sessions and do not want that.
 
-The same four fields are available in a settings card on the bundle page under **Plugins** > **dsh-model-request-retry** > **Configuration**. It saves live through DSH `configForms`, with numeric bounds and a read-only state when the profile does not allow writes.
+The same four fields are available in a settings card under **Plugins → Model request retry → Settings**, styled like the other locally maintained plugins. Each numeric field saves itself through DSH `configForms` on blur or `Enter`; `Esc` discards its draft. Invalid or out-of-range text shows inline beneath that field and writes nothing. Success shows “Saved”; failure keeps the last accepted value and reports that the save failed. When the profile disallows writes, the inputs are disabled and a read-only note is shown.
 
 There is no provider filter. Any model route that reaches the agent loop's terminal failure boundary gets the row.
 
@@ -139,8 +139,8 @@ test/     protocol, Host, Client, and contract tests
 
 ## Credits
 
-The retry ring in `plugin/icon.svg` is adapted from Lucide's `rotate-cw` icon. Lucide is licensed under the ISC License; see [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md).
+`plugin/icon.svg` combines the Lucide `rotate-cw` retry arrow (lucide-static 1.96.0, ISC) and the Tabler Icons Filled `bolt` (3.61.0, MIT) as white and cyan foreground marks on this plugin's rounded blue gradient backplate. The third-party glyphs remain under their respective licenses and are not relicensed under MITNC-1.0. Earlier releases used a different Lucide-derived ring; attribution and license texts are in [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md).
 
 ## License
 
-The original work in this repository is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), a source-available license that is not OSI-approved open source. The Lucide-derived portion of `plugin/icon.svg` remains under the ISC License and is not relicensed under MITNC-1.0; see [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md).
+The original work in this repository, including the gradient backplate and composition in `plugin/icon.svg`, is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), a source-available license that is not OSI-approved open source. The adapted Lucide and Tabler glyphs remain under ISC and MIT respectively, as listed in [THIRD-PARTY-NOTICES.md](plugin/docs/THIRD-PARTY-NOTICES.md).
