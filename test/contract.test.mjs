@@ -11,7 +11,7 @@ const pluginDir = path.join(repoRoot, 'plugin')
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-model-request-retry')
-assert.equal(manifest.version, '2.2.0')
+assert.equal(manifest.version, '2.3.0')
 assert.equal(manifest.engines?.dsh, '^0.3.0-rc.4 || ^0.4.0-alpha.1')
 assert.equal(manifest.private, undefined)
 assert.equal(manifest.license, 'SEE LICENSE IN LICENSE')
@@ -28,6 +28,8 @@ const requiredInjects = [
   '@deepseek-ai/dsh-client-locale',
   '@deepseek-ai/dsh-client-ui-chat',
   '@deepseek-ai/dsh-client-ui-conversation',
+  '@deepseek-ai/dsh-client-ui-plugin-manager',
+  '@deepseek-ai/dsh-client-ui-settings',
   '@deepseek-ai/dsh-client-ui-slots',
 ]
 for (const pkg of requiredInjects) {
@@ -57,7 +59,7 @@ assert.ok(manifest.files.includes('LICENSE'))
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
-assert.equal(rootManifest.version, '2.2.0')
+assert.equal(rootManifest.version, '2.3.0')
 assert.equal(rootManifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
@@ -79,12 +81,20 @@ const patch = fs.readFileSync(path.join(pluginDir, 'cordis.patch.yml'), 'utf8')
 assert.match(patch, /id: model-request-retry/)
 assert.match(patch, /name: 'dsh-model-request-retry'/)
 assert.match(patch, /timeoutMs: 0/)
+assert.match(patch, /autoRetryMax: 3/)
+assert.match(patch, /autoRetryInitialDelayMs: 1000/)
+assert.match(patch, /autoRetryMaxDelayMs: 8000/)
 
 // The Config default is the indefinite wait; a positive value is opt-in.
 const configured = Config['~standard'].validate({})
 assert.equal(configured.value.timeoutMs, 0)
+assert.equal(configured.value.autoRetryMax, 3)
+assert.equal(configured.value.autoRetryInitialDelayMs, 1000)
+assert.equal(configured.value.autoRetryMaxDelayMs, 8000)
 const minimum = Config['~standard'].validate({ timeoutMs: 1 })
 assert.equal(minimum.value.timeoutMs, 5000)
+const disabledAuto = Config['~standard'].validate({ autoRetryMax: 0 })
+assert.equal(disabledAuto.value.autoRetryMax, 0)
 
 // --- Locale contract --------------------------------------------------------
 for (const locale of ['en', 'zh', 'ja', 'es', 'fr', 'de', 'ru', 'pt']) {

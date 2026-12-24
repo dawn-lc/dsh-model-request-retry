@@ -27,6 +27,11 @@ assert.equal(keysOf(dictionaries.en), keysOf(dictionaries.pt))
 assert.ok(dictionaries.en['message.auth'].length > 0)
 assert.equal(captured.slot.options.key, 'model-request-retry')
 assert.equal(captured.slot.options.locale, 'model-request-retry')
+assert.equal(captured.configFormNamespace, 'model-request-retry')
+assert.equal(captured.configFormNamespaces.join(','), 'model-request-retry')
+assert.equal(captured.slots['plugins.bundle.config'].options.key, 'dsh-model-request-retry')
+assert.equal(captured.slots['plugins.bundle.config'].options.locale, 'model-request-retry')
+assert.equal(typeof captured.slots['plugins.bundle.config'].component, 'function')
 
 // The command bridge addresses the Host command for the right Session.
 const bridge = captured.slot.options.inject('session-9')
@@ -274,12 +279,14 @@ const renderReact = {
   useEffect() {},
   useMemo: (fn) => fn(),
   useCallback: (fn) => fn,
+  useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
   memo: (component) => component,
 }
 const renderPlugin = loadClient(renderReact)
 const rendered = mountClient(renderPlugin)
 const translate = (key) => rendered.dictionaries.en[key]
 const Row = rendered.slot.component
+const ConfigPanel = rendered.slots['plugins.bundle.config'].component
 
 function renderRow({
   visibility = 'visible',
@@ -460,6 +467,31 @@ commandErrorButtons[0].props.onClick()
 await Promise.resolve()
 await Promise.resolve()
 assert.match(hookState.values[2], /something broke/)
+
+// The configuration card is registered in the bundle configuration slot and
+// saves all four fields through the ConfigForms mutation API.
+hookState.index = 0
+hookState.values = []
+const settingsPanel = ConfigPanel({ configForm: rendered.configForm, t: translate })
+const settingsInputs = collect(settingsPanel, (node) => node.type === 'input')
+assert.equal(settingsInputs.length, 4)
+assert.match(textOf(settingsPanel), /Retry settings/)
+assert.match(textOf(settingsPanel), /Automatic retries/)
+assert.equal(settingsInputs[1].props.value, 3)
+
+settingsInputs[1].props.onChange({ target: { value: '5' } })
+hookState.index = 0
+const settingsPanelEdited = ConfigPanel({ configForm: rendered.configForm, t: translate })
+const settingsButtons = collect(settingsPanelEdited, (node) => node.type === 'button')
+settingsButtons[0].props.onClick()
+await Promise.resolve()
+await Promise.resolve()
+await new Promise((resolve) => setTimeout(resolve, 0))
+assert.equal(rendered.formMutations.length, 1)
+assert.equal(rendered.formMutations[0].ops.length, 4)
+assert.equal(rendered.formMutations[0].ops.map((op) => op.path[0]).join(','), 'timeoutMs,autoRetryMax,autoRetryInitialDelayMs,autoRetryMaxDelayMs')
+assert.equal(rendered.formMutations[0].ops[1].value, 5)
+assert.equal(hookState.values[1], 'saved')
 
 console.log('client half: row rendering tests passed')
 

@@ -14,6 +14,16 @@ export const MIN_TIMEOUT_MS = 5_000
 /** Longest accepted finite wait, for users who prefer an automatic release. */
 export const MAX_TIMEOUT_MS = 3_600_000
 
+/** Auto retry defaults. Built-in retry policies run first; these are a bounded fallback. */
+export const DEFAULT_AUTO_RETRY_MAX = 3
+export const DEFAULT_AUTO_RETRY_INITIAL_DELAY_MS = 1_000
+export const DEFAULT_AUTO_RETRY_MAX_DELAY_MS = 8_000
+export const MAX_AUTO_RETRY = 10
+export const MAX_AUTO_RETRY_DELAY_MS = 600_000
+
+/** Stable policy key written on plugin-owned retry events. */
+export const AUTO_RETRY_POLICY_KEY = 'model-request-retry:auto'
+
 /** Global slash command that settles the waiter from the conversation button. */
 export const COMMAND_NAME = 'retry-model'
 
@@ -78,6 +88,117 @@ export function readTimeout(config) {
   if (floored < MIN_TIMEOUT_MS) return MIN_TIMEOUT_MS
   if (floored > MAX_TIMEOUT_MS) return MAX_TIMEOUT_MS
   return floored
+}
+
+/**
+ * Read the bounded automatic-retry settings from the entry config.
+ *
+ * Missing or mistyped values keep the defaults. `autoRetryMax: 0` disables
+ * automatic retries. Delays are clamped to a bounded range; the initial delay
+ * can be zero, which is useful for tests and for an immediate first retry.
+ * @param config - raw plugin row config, if any.
+ * @returns validated auto-retry settings.
+ */
+export function readAutoRetry(config) {
+  const number = (key, fallback, min, max) => {
+    const raw = config !== null && typeof config === 'object' ? config[key] : undefined
+    const plain = raw !== null && typeof raw === 'object' && typeof raw.get === 'function'
+      ? raw.get()
+      : raw
+    if (typeof plain !== 'number' || !Number.isFinite(plain)) return fallback
+    return Math.min(max, Math.max(min, Math.floor(plain)))
+  }
+  return {
+    maxRetries: number('autoRetryMax', DEFAULT_AUTO_RETRY_MAX, 0, MAX_AUTO_RETRY),
+    initialDelayMs: number('autoRetryInitialDelayMs', DEFAULT_AUTO_RETRY_INITIAL_DELAY_MS, 0, MAX_AUTO_RETRY_DELAY_MS),
+    maxDelayMs: number('autoRetryMaxDelayMs', DEFAULT_AUTO_RETRY_MAX_DELAY_MS, 0, MAX_AUTO_RETRY_DELAY_MS),
+  }
+}
+
+/** Failure codes that describe a connection or transient provider condition. */
+const NETWORK_RETRY_CODES = new Set([
+  'TRANSPORT',
+  'TIMEOUT',
+  'STREAM_CLOSED',
+  'RATE_LIMIT',
+  'SERVER',
+  'EMPTY_RESPONSE',
+  'INVALID_RESPONSE',
+  'MALFORMED_RESPONSE',
+  'PI_AI_ERROR',
+])
+
+/** Failure codes that describe the shape or parameters of the request. */
+const PARAMETER_RETRY_CODES = new Set([
+  'INVALID_REQUEST',
+  'BAD_REQUEST',
+  'INVALID_TOOL_ARGUMENTS',
+  'UNSUPPORTED_OPTION',
+  'UNSUPPORTED_REASONING_EFFORT',
+  'INVALID_MODEL_MAX_TOKENS',
+  'INVALID_MODEL_REASONING',
+])
+
+/** Never auto-retried: billing, auth, content, context, and configuration errors. */
+const NON_AUTO_RETRY_CODES = new Set([
+  'ABORTED',
+  'QUOTA',
+  'ACCOUNT_QUOTA',
+  'BILLING',
+  'INSUFFICIENT_BALANCE',
+  'PAYMENT_REQUIRED',
+  'CREDITS_EXHAUSTED',
+  'AUTH',
+  'MISSING_CREDENTIAL',
+  'INVALID_CREDENTIAL',
+  'ACCOUNT_SIGN_IN_REQUIRED',
+  'ACCOUNT_TOKEN_INVALID',
+  'NO_CREDENTIAL_STORE',
+  'CONTENT_REFUSED',
+  'UNSUPPORTED_CONTENT',
+  'CONTEXT_WINDOW_EXCEEDED',
+  'INVALID_MODEL_CONTEXT',
+  'INVALID_CONFIG',
+  'UNKNOWN_MODEL',
+  'MODEL_UNSUPPORTED',
+  'INVALID_MODEL_INFO',
+  'NO_ADAPTER',
+  'DISCOVERY_FAILED',
+  'DISCOVERY_UNSUPPORTED',
+  'INVALID_CATALOG',
+  'IMAGE_OFFLOAD_REQUIRED',
+])
+
+const BILLING_MESSAGE = /insufficient\s+(?:balance|quota|credit)|quota\s+(?:exceeded|exhausted)|billing|payment\s+required|credit\s+balance|out\s+of\s+credits|余额|欠费|计费|额度不足|额度已用/i
+const AUTH_MESSAGE = /invalid\s+api\s+key|missing\s+credential|unauthorized|forbidden|authentication\s+(?:failed|required)|account\s+sign[ -]?in|token\s+(?:invalid|expired)|凭据|密钥无效|未登录/i
+const CONTENT_MESSAGE = /inappropriate\s+content|content\s+(?:policy|filter)|moderation|safety\s+(?:filter|policy)|sensitive\s+content|unsupported\s+content|违规|审核|敏感内容|不当内容|10013/i
+const CONTEXT_MESSAGE = /context\s+(?:window|length|limit)|maximum\s+context|too\s+many\s+tokens|上下文(?:长度|窗口)|超出.*上下文/i
+
+/**
+ * Decide whether a terminal failure is eligible for a plugin-owned automatic
+ * retry after the built-in policies have given up.
+ *
+ * The plugin deliberately excludes billing, credentials, content refusal,
+ * context overflow, and configuration errors. The result is only a category;
+ * the Host still applies its bounded retry count and backoff.
+ * @param failure - normalized failure from a finish reason.
+ * @returns `network`, `parameters`, or `non-billing`, or null when not eligible.
+ */
+export function autoRetryCategory(failure) {
+  if (failure === null || typeof failure !== 'object') return null
+  const code = typeof failure.code === 'string' ? failure.code.toUpperCase() : ''
+  const status = typeof failure.status === 'number' && Number.isFinite(failure.status) ? failure.status : undefined
+  const message = typeof failure.message === 'string' ? failure.message : ''
+  if (code === '' && status === undefined) return null
+  if (NON_AUTO_RETRY_CODES.has(code)) return null
+  if (status === 401 || status === 402 || status === 403 || status === 413 || status === 451) return null
+  if (BILLING_MESSAGE.test(message) || AUTH_MESSAGE.test(message) || CONTENT_MESSAGE.test(message) || CONTEXT_MESSAGE.test(message)) return null
+  if (NETWORK_RETRY_CODES.has(code) || (status !== undefined && (status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599)))) {
+    return 'network'
+  }
+  if (PARAMETER_RETRY_CODES.has(code) || (status !== undefined && (status === 400 || status === 422))) return 'parameters'
+  if (code === 'UNKNOWN' || code.startsWith('HTTP_')) return 'non-billing'
+  return null
 }
 
 /**

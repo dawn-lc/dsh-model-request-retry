@@ -1,6 +1,6 @@
 {
   "name": "dsh-model-request-retry",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "description": "Adds a manual retry decision to DeepSeek Harness conversations when model requests fail and automatic retries give up.",
   "author": "dawn-lc",
@@ -56,6 +56,8 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-chat",
         "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-slots"
       ]
     }

@@ -8,7 +8,9 @@ import {
   NO_WAITING_TEXT,
   TURN_RETRY_TEXT,
   WAIT_REASONS,
+  autoRetryCategory,
   parseInvocation,
+  readAutoRetry,
   readTimeout,
   shouldHold,
 } from '../plugin/src/protocol.js'
@@ -72,5 +74,35 @@ assert.equal(shouldHold({ ...base, retryPolicy: undefined }), true)
 assert.equal(shouldHold({ ...base, failure: undefined }), true)
 assert.equal(shouldHold({ ...base, signal: undefined }), true)
 assert.equal(shouldHold(), true)
+
+// Auto-retry defaults and clamping.
+assert.deepEqual(readAutoRetry(undefined), { maxRetries: 3, initialDelayMs: 1_000, maxDelayMs: 8_000 })
+assert.deepEqual(readAutoRetry({ autoRetryMax: 0, autoRetryInitialDelayMs: 0, autoRetryMaxDelayMs: 0 }), { maxRetries: 0, initialDelayMs: 0, maxDelayMs: 0 })
+assert.deepEqual(readAutoRetry({ autoRetryMax: 99, autoRetryInitialDelayMs: 999_999, autoRetryMaxDelayMs: 999_999 }), { maxRetries: 10, initialDelayMs: 600_000, maxDelayMs: 600_000 })
+assert.deepEqual(readAutoRetry({ autoRetryMax: 'bad', autoRetryInitialDelayMs: null, autoRetryMaxDelayMs: {} }), { maxRetries: 3, initialDelayMs: 1_000, maxDelayMs: 8_000 })
+
+// Auto-retry categories: network/transient and request parameters are eligible;
+// billing, auth, content, context, config, and abort are never auto-retried.
+assert.equal(autoRetryCategory({ message: '510 upstream', code: 'INVALID_REQUEST', status: 510 }), 'network')
+assert.equal(autoRetryCategory({ message: '400 invalid request', code: 'INVALID_REQUEST', status: 400 }), 'parameters')
+assert.equal(autoRetryCategory({ message: 'connection reset', code: 'TRANSPORT' }), 'network')
+assert.equal(autoRetryCategory({ message: 'timed out', code: 'TIMEOUT' }), 'network')
+assert.equal(autoRetryCategory({ message: 'rate limited', code: 'RATE_LIMIT' }), 'network')
+assert.equal(autoRetryCategory({ message: 'unknown upstream error', code: 'UNKNOWN' }), 'non-billing')
+assert.equal(autoRetryCategory({ message: 'HTTP 502', code: 'HTTP_502' }), 'non-billing')
+assert.equal(autoRetryCategory({ message: 'invalid tool args', code: 'INVALID_TOOL_ARGUMENTS' }), 'parameters')
+assert.equal(autoRetryCategory({ message: 'insufficient balance', code: 'QUOTA' }), null)
+assert.equal(autoRetryCategory({ message: 'account quota', code: 'ACCOUNT_QUOTA' }), null)
+assert.equal(autoRetryCategory({ message: 'billing required', code: 'SERVER' }), null)
+assert.equal(autoRetryCategory({ message: 'invalid api key', code: 'AUTH' }), null)
+assert.equal(autoRetryCategory({ message: 'content policy', code: 'CONTENT_REFUSED' }), null)
+assert.equal(autoRetryCategory({ message: 'Input text data may contain inappropriate content', code: 'INVALID_REQUEST', status: 400 }), null)
+assert.equal(autoRetryCategory({ message: 'context window exceeded', code: 'CONTEXT_WINDOW_EXCEEDED' }), null)
+assert.equal(autoRetryCategory({ message: 'invalid config', code: 'INVALID_CONFIG' }), null)
+assert.equal(autoRetryCategory({ message: 'aborted', code: 'ABORTED' }), null)
+assert.equal(autoRetryCategory({ message: 'payment required', code: 'HTTP_402', status: 402 }), null)
+assert.equal(autoRetryCategory({ message: 'bad gateway', code: 'HTTP_502', status: 502 }), 'network')
+assert.equal(autoRetryCategory(null), null)
+assert.equal(autoRetryCategory({}), null)
 
 console.log('protocol: all tests passed')

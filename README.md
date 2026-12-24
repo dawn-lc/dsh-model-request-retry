@@ -42,7 +42,7 @@ Install the `plugin/` directory, not the repository root. The root is a small te
 
 - **Retry** runs the failed request again from the existing session history.
 - **Dismiss** releases the turn and leaves the normal error row in place.
-- Automatic retries still run first. While one is scheduled, the manual row stays out of the way.
+- Built-in retry policies still run first. If they give up, the plugin retries eligible network/transient and request-parameter failures up to three more times with backoff. While a retry is scheduled, the manual row stays out of the way.
 - If the turn has already ended, the row is still available. Retry starts a new turn from the current history and adds a short visible user message, because there is no open step left to resume.
 
 ## Behaviour
@@ -52,9 +52,11 @@ Install the `plugin/` directory, not the repository root. The root is a small te
 | The failed step is still open | Re-runs the same step. No new user message. |
 | The turn already ended | Starts a new turn from the existing history. Adds one visible message. |
 | An automatic retry is scheduled | The manual row hides and the built-in retry row shows progress. |
+| A network, server, or request-parameter failure remains after built-in policies | Auto-retried up to `autoRetryMax` times with backoff; the manual row appears after that budget is exhausted. |
+| A billing, auth, content-policy, context, or configuration failure | Not auto-retried; the manual row appears immediately. |
 | The failure is `AUTH` | The provider message is hidden; the code remains visible. |
 
-The plugin handles every terminal request failure code, not a whitelist of retryable errors. A content-policy `400` can fail again if the input has not changed; the choice to retry still belongs to you.
+Every terminal failure still gets the manual decision row. Automatic retry is narrower: it covers transport/timeout/stream and HTTP 5xx/429/408 failures, plus request-parameter failures such as a non-content `INVALID_REQUEST` (including a provider `510`). Billing/quota, credentials/auth, content-policy/moderation, context overflow, and configuration/model-selection errors are never auto-retried. The exclusions take priority over a status code; for example, a content-policy `400` is not retried automatically.
 
 Subagent conversations work too. The button is shown in the child conversation, but the command runs through the nearest ordinary parent session. A child agent that is no longer live cannot be retried after its turn has ended.
 
@@ -67,6 +69,9 @@ The bundle inserts one Host row with this default:
   name: 'dsh-model-request-retry'
   config:
     timeoutMs: 0
+    autoRetryMax: 3
+    autoRetryInitialDelayMs: 1000
+    autoRetryMaxDelayMs: 8000
 ```
 
 `timeoutMs` controls automatic release:
@@ -76,7 +81,17 @@ The bundle inserts one Host row with this default:
 | `0` (default) | Waits until you press Retry or Dismiss. |
 | `5000`–`3600000` | Releases the turn after that many milliseconds; the failure row remains for a later retry. |
 
-The value is validated in the Config inspector and clamped again at activation. A failure that is never answered keeps its turn open, so set a finite timeout if you run unattended sessions and do not want that.
+The automatic-retry settings are:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `autoRetryMax` | `3` | Maximum plugin-owned retries after built-in policies give up. `0` disables them. Range `0`–`10`. |
+| `autoRetryInitialDelayMs` | `1000` | Delay before the first automatic retry; later delays double up to `autoRetryMaxDelayMs`. |
+| `autoRetryMaxDelayMs` | `8000` | Upper bound for one retry delay. |
+
+Values are validated in the Config inspector and clamped again at activation. A failure that is never answered keeps its turn open, so set a finite timeout if you run unattended sessions and do not want that.
+
+The same four fields are available in a settings card on the bundle page under **Plugins** > **dsh-model-request-retry** > **Configuration**. It saves live through DSH `configForms`, with numeric bounds and a read-only state when the profile does not allow writes.
 
 There is no provider filter. Any model route that reaches the agent loop's terminal failure boundary gets the row.
 
@@ -94,6 +109,7 @@ If the child agent is gone, the command reports that instead of doing nothing.
 ## Limitations
 
 - Model calls made outside an Agent turn, such as run-level or wrapper calls, do not reach this plugin. Covering them needs a retry boundary in DSH itself.
+- Automatic retry is bounded and intentionally excludes billing, auth, content-policy, context-overflow, and configuration/model-selection failures. Those reach the manual row; a content-policy rejection can still fail again if you choose Retry with unchanged input.
 - A retry after the turn has ended always adds one visible user message. A same-step retry does not.
 - A content-policy rejection can fail again with unchanged input.
 - Historical failed turns keep their own rows. Retry continues from the current end of the conversation, not from the old turn.

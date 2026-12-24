@@ -53,7 +53,28 @@ export function loadClient(reactOverride) {
  * @param {object} [sessions] - sessions service override.
  */
 export function mountClient(plugin, sessions) {
-  const captured = { calls: [] }
+  const captured = { calls: [], slots: {}, formMutations: [] }
+  const formSubscribers = new Set()
+  const formSnapshot = {
+    status: 'ready',
+    value: { timeoutMs: 0, autoRetryMax: 3, autoRetryInitialDelayMs: 1_000, autoRetryMaxDelayMs: 8_000 },
+    base: undefined,
+    user: undefined,
+    revision: 1,
+    writable: true,
+  }
+  const configForm = {
+    getSnapshot: () => formSnapshot,
+    subscribe(listener) {
+      formSubscribers.add(listener)
+      return () => formSubscribers.delete(listener)
+    },
+    async mutate(ops, revision) {
+      captured.formMutations.push({ ops, revision })
+      return true
+    },
+  }
+  captured.configForm = configForm
   const ctx = {
     effect(callback) {
       const dispose = callback()
@@ -75,13 +96,33 @@ export function mountClient(plugin, sessions) {
         },
       },
     },
+    inject(deps, callback) {
+      assert.equal(deps.join(','), 'configForms')
+      callback({
+        configForms: {
+          get(namespace) {
+            captured.configFormNamespace = namespace
+            return configForm
+          },
+          whileServed(namespaces, register) {
+            captured.configFormNamespaces = namespaces
+            return register(new Set(namespaces))
+          },
+        },
+        slots: ctx.slots,
+        effect: ctx.effect,
+      })
+    },
     slots: {
       inject(key, callback) {
-        assert.equal(key, 'conversation.chat.node')
+        assert.ok(key === 'conversation.chat.node' || key === 'plugins.bundle.config')
+        captured.slots[key] = captured.slots[key] ?? []
+        captured.slots[key].push(key)
         callback()
       },
       register(options, component) {
-        captured.slot = { options, component }
+        captured.slots[options.name] = { options, component }
+        if (options.name === 'conversation.chat.node') captured.slot = { options, component }
         return () => {}
       },
     },

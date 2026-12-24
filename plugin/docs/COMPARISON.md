@@ -169,7 +169,7 @@ DSH 的模型请求失败有且只有一个恢复边界：
 | `susices/message-retry` | fork 新会话 | **fork 重发** | 不改原会话 | 手动按钮 | 不涉及 | 未声明 | 不涉及 | 自包含 smoke/behaviour |
 | `Frog755/client-auto-retry` | 纯客户端 | 新轮次（发"继续"） | 用户消息 | 全自动 + 设置 | 不覆盖 | 0.2.x | 不涉及 | 未核对 |
 | `HowBoring/dsh-retry` | 命令/续发 | 新轮次续发 | 未核对 | 手动 | 未核对 | 钉 0.2.1-rc.5 | 未核对 | 未核对 |
-| **本插件** | `agent/request-finish`（0.4）/ `agent/request-error`（0.3），官方后 + turn/end 回退 | **同 step + turn 结束后持久手动** | **不写新事件** | **手动重试/放弃；默认不超时** | 子代理祖先桥 | **`^0.3.0-rc.4 \|\| ^0.4.0-alpha.1`**（0.4.0-alpha.1 已验证） | AUTH 不入 UI/日志 | protocol/host/client/contract |
+| **本插件** | `agent/request-finish`（0.4）/ `agent/request-error`（0.3），官方后 + turn/end 回退 | **有限自动 + 同 step 手动 + turn 结束后持久手动** | 官方 `llm/retry`（插件自己的自动重试也写官方形状） | **网络/参数错误有限自动；其余手动；默认不超时** | 子代理祖先桥 | **`^0.3.0-rc.4 \|\| ^0.4.0-alpha.1`**（0.4.0-alpha.1 已验证） | AUTH 不入 UI/日志 | protocol/host/client/contract |
 
 ## 四、实现原理评述
 

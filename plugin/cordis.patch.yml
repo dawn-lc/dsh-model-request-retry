@@ -1,10 +1,13 @@
 # Manual retry for failed model requests.
 #
-# The Host half holds a terminal model-request failure open until the user
-# presses Retry in the conversation. 0 means no automatic release; a positive
-# timeoutMs opts into releasing the turn after that many milliseconds.
+# Automatic retry is bounded and limited to network/transient and request
+# parameter failures; billing, auth, content, and context errors wait for the user.
+# timeoutMs 0 means the failed turn waits for the user after automatic retries.
 - insert:
     - id: model-request-retry
       name: 'dsh-model-request-retry'
       config:
         timeoutMs: 0
+        autoRetryMax: 3
+        autoRetryInitialDelayMs: 1000
+        autoRetryMaxDelayMs: 8000

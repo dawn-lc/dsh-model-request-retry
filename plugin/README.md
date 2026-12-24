@@ -7,7 +7,7 @@ Package reference for the DSH bundle in `plugin/`. Installation, screenshots, an
 | Field | Value |
 |---|---|
 | Name | `dsh-model-request-retry` |
-| Version | `2.2.0` |
+| Version | `2.3.0` |
 | DSH | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` |
 | Distribution | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
 | License | [MITNC-1.0](LICENSE) (source-available, not OSI-approved) |
@@ -16,11 +16,17 @@ The bundle inserts one Host row through `cordis.patch.yml` and loads one Client 
 
 ## How it fits together
 
-The Host half (`index.js`) listens to `agent/request-finish` on DSH 0.4 and to `agent/request-error` on DSH 0.3, after the automatic retry policies have had their turn. A successful `request-finish` passes straight through; only an `error`/`aborted` finish is eligible to be held. A terminal failure is held open until the user decides. Retry returns `{ kind: 'retry' }`, which makes the agent loop run the same step again inside the open turn. Dismiss releases the turn.
+The Host half (`index.js`) listens to `agent/request-finish` on DSH 0.4 and to `agent/request-error` on DSH 0.3, after the built-in retry policies have had their turn. A successful `request-finish` passes straight through; only an `error`/`aborted` finish is eligible. When a built-in policy gives up, the plugin retries eligible network/transient and request-parameter failures up to `autoRetryMax` times with backoff. It records those retries as official `llm/retry` / `llm/retry-started` events, so the built-in retry row shows progress. Once that budget is exhausted, the terminal failure is held open until the user decides. Retry returns `{ kind: 'retry' }`, which makes the agent loop run the same step again inside the open turn. Dismiss releases the turn.
+
+Automatic retry excludes billing/quota, credentials/auth, content-policy/moderation, context-overflow, and configuration/model-selection failures. Those go straight to the manual row. A `510` or non-content `INVALID_REQUEST` is treated as a request-parameter failure and is retried; a content-policy `400` is not.
 
 The `/retry-model` command is the bridge from the Client row to the Host. If no step is open, it calls `Agent.followup()` with a short user message and starts a new turn from the existing history. A child session that is no longer live returns a clear error instead.
 
 The Client half (`client.js`) registers a Conversation Definition keyed by turn and a renderer in `conversation.chat.node` under the key `model-request-retry`. It reads failures from the durable `assistant/attempt` stream and from `turn/end.reason.error`; it does not add a Session event type. The same file contains the runtime dictionaries for the eight supported languages.
+
+## Settings card
+
+All four fields are declared `.volatile()` in the Host Config schema and edited live through DSH `configForms`. The Client obtains the form with `configForms.get('model-request-retry')`, waits for its namespace with `configForms.whileServed()`, and registers a `plugins.bundle.config` card keyed by `dsh-model-request-retry`. The card appears on the bundle's page under **Plugins** > **dsh-model-request-retry** > **Configuration**. It renders four numeric inputs, a Save button, and a status message; a missing `configForms` service simply leaves the card absent.
 
 ## Configuration
 
@@ -29,26 +35,29 @@ The Client half (`client.js`) registers a Conversation Definition keyed by turn 
   name: 'dsh-model-request-retry'
   config:
     timeoutMs: 0
+    autoRetryMax: 3
+    autoRetryInitialDelayMs: 1000
+    autoRetryMaxDelayMs: 8000
 ```
 
-`timeoutMs: 0` waits for the user. A positive value from `5000` to `3600000` releases the turn after that long; the row remains available for a later retry. The Config schema is native Schemastery when it can be resolved from the DSH installation, with a Standard Schema fallback so activation validation still works without it.
+`timeoutMs: 0` waits for the user. A positive value from `5000` to `3600000` releases the turn after that long; the row remains available for a later retry. `autoRetryMax` is `0`–`10` (default `3`). `autoRetryInitialDelayMs` (default `1000`) doubles after each retry, capped by `autoRetryMaxDelayMs` (default `8000`). The Config schema is native Schemastery when it can be resolved from the DSH installation, with a Standard Schema fallback so activation validation still works without it.
 
 ## Compatibility
 
 - DSH `0.3.0-rc.4`–`0.3.x`, or `0.4.0-alpha.1`–`0.4.x`.
 - Installed as the npm package `dsh-model-request-retry`, or from a local checkout of this repository.
 - Node.js as bundled with the running DSH.
-- Client APIs: `dsh-api-remotes`, `dsh-api-session-controller`, `dsh-client-locale`, `dsh-client-ui-chat`, `dsh-client-ui-conversation`, and `dsh-client-ui-slots`.
+- Client APIs: `dsh-api-remotes`, `dsh-api-session-controller`, `dsh-client-locale`, `dsh-client-ui-chat`, `dsh-client-ui-conversation`, `dsh-client-ui-plugin-manager`, `dsh-client-ui-settings`, and `dsh-client-ui-slots`.
 - The built-in `model-retry` and `turn-error` renderers are left alone.
 
 ## Files
 
 | Path | Role |
 |---|---|
-| `index.js` | Host half: failure waiter, `/retry-model`, Config export |
-| `src/protocol.js` | Pure helpers: timeout, invocation parsing, hold decision, stable text |
+| `index.js` | Host half: bounded auto retry, failure waiter, `/retry-model`, Config export |
+| `src/protocol.js` | Pure helpers: timeout, auto-retry classification, invocation parsing, hold decision, stable text |
 | `src/config.js` | Config schema with a Standard Schema fallback |
-| `client.js` | Conversation Definition, row renderer, locale dictionaries |
+| `client.js` | Conversation Definition, row renderer, settings card, locale dictionaries |
 | `cordis.patch.yml` | Inserts the Host row and its default config |
 | `locale/*.json` | Plugin Manager title, description, and detail paths |
 | `icon.svg` | Retry ring adapted from Lucide `rotate-cw` |
@@ -66,7 +75,7 @@ npm test
 npm run check
 ```
 
-The suite covers the protocol helpers, the Host wait lifecycle, the Client Definition and renderer, the locale and manifest contract, and the theme tokens used by the row. There are no test dependencies.
+The suite covers the protocol helpers, auto-retry classification and lifecycle, the Host wait lifecycle, the Client Definition and renderer, the settings card, the locale and manifest contract, and the theme tokens used by the row. There are no test dependencies.
 
 ## Limits
 

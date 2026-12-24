@@ -18,12 +18,15 @@
 import { randomUUID } from 'node:crypto'
 import { Config } from './src/config.js'
 import {
+  AUTO_RETRY_POLICY_KEY,
   COMMAND_NAME,
   NO_LIVE_AGENT_TEXT,
   NO_WAITING_TEXT,
   TURN_RETRY_TEXT,
   WAIT_REASONS,
+  autoRetryCategory,
   parseInvocation,
+  readAutoRetry,
   readTimeout,
   shouldHold,
 } from './src/protocol.js'
@@ -62,16 +65,29 @@ function createRetryMessage() {
 }
 
 /**
+ * Read a short error message without ever logging an arbitrary provider payload.
+ * @param error - caught value.
+ * @returns a safe, bounded message.
+ */
+function errorMessage(error) {
+  return error !== null && typeof error === 'object' && typeof error.message === 'string' && error.message !== ''
+    ? error.message
+    : 'Unknown error'
+}
+
+/**
  * Mount the manual-retry host behavior.
  * @param ctx - plugin context.
  * @param config - raw plugin row config (`{ timeoutMs }`).
  */
 export function apply(ctx, config) {
-  const timeoutMs = readTimeout(config)
   const logger = ctx.logger
 
   /** One pending manual decision per live agent, keyed by Session id. */
   const pending = new Map()
+
+  /** Plugin-owned automatic retry counters and retry ids per agent/turn/step. */
+  const autoStates = new Map()
 
   /** Plugin-lifetime cancellation; released on unload so no wait outlives the fiber. */
   const lifetime = new AbortController()
@@ -84,6 +100,7 @@ export function apply(ctx, config) {
   function holdForUser(payload) {
     const { agent, signal } = payload
     const key = String(agent.id)
+    const timeoutMs = readTimeout(config)
     const previous = pending.get(key)
     if (previous !== undefined) previous.settle(undefined, WAIT_REASONS.superseded)
 
@@ -134,6 +151,115 @@ export function apply(ctx, config) {
   }
 
   /**
+   * Wait for one backoff delay, returning false when the turn or plugin stops.
+   * @param delayMs - delay in milliseconds.
+   * @param signal - turn abort signal.
+   * @returns whether the full delay elapsed.
+   */
+  function waitForAutoRetry(delayMs, signal) {
+    const fused = typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([signal, lifetime.signal])
+      : signal
+    if (fused.aborted) return Promise.resolve(false)
+    if (delayMs <= 0) return Promise.resolve(true)
+    return new Promise((resolve) => {
+      let done = false
+      let timer
+      const finish = (ok) => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        fused.removeEventListener('abort', onAbort)
+        resolve(ok)
+      }
+      const onAbort = () => finish(false)
+      timer = setTimeout(() => finish(true), delayMs)
+      fused.addEventListener('abort', onAbort, { once: true })
+      if (typeof timer === 'object' && timer !== null && typeof timer.unref === 'function') timer.unref()
+    })
+  }
+
+  /**
+   * Schedule one bounded plugin-owned retry when the built-in policies left a
+   * terminal failure. The durable `llm/retry` / `llm/retry-started` events use
+   * the official shape, so Chat renders the built-in retry progress row.
+   * @param payload - request-finish or request-error payload.
+   * @param failure - terminal failure.
+   * @param provider - provider name for the durable retry event.
+   * @returns the retry action, or null when the failure should wait for the user.
+   */
+  async function maybeAutoRetry(payload, failure, provider) {
+    const autoConfig = readAutoRetry(config)
+    const key = `${payload.agent.id}:${payload.turn}:${payload.step}`
+    if (autoConfig.maxRetries <= 0 || payload.signal?.aborted || lifetime.signal.aborted) {
+      autoStates.delete(key)
+      return null
+    }
+    const category = autoRetryCategory(failure)
+    if (category === null) {
+      autoStates.delete(key)
+      return null
+    }
+    let state = autoStates.get(key)
+    if (state === undefined) {
+      state = { retryId: randomUUID(), retry: 0 }
+      autoStates.set(key, state)
+    }
+    if (state.retry >= autoConfig.maxRetries) {
+      autoStates.delete(key)
+      logger?.debug?.(
+        `${LOG_PREFIX} automatic retries exhausted for %s turn %d step %d; waiting for the user`,
+        payload.agent.id, payload.turn, payload.step,
+      )
+      return null
+    }
+    const retry = state.retry + 1
+    const delayMs = Math.min(autoConfig.maxDelayMs, autoConfig.initialDelayMs * 2 ** (retry - 1))
+    const retryId = state.retryId
+    try {
+      payload.agent.session.append('llm/retry', {
+        retryId,
+        turn: payload.turn,
+        step: payload.step,
+        provider: provider ?? 'unknown',
+        mode: 'normal',
+        policyKey: AUTO_RETRY_POLICY_KEY,
+        retry,
+        maxRetries: autoConfig.maxRetries,
+        delayMs,
+        failure,
+      })
+    } catch (error) {
+      autoStates.delete(key)
+      logger?.warn?.(`${LOG_PREFIX} could not record an automatic retry for %s: %s`, payload.agent.id, errorMessage(error))
+      return null
+    }
+    state.retry = retry
+    while (autoStates.size > 256) {
+      const oldest = autoStates.keys().next().value
+      if (oldest === undefined) break
+      autoStates.delete(oldest)
+    }
+    const waited = await waitForAutoRetry(delayMs, payload.signal)
+    if (!waited || payload.signal?.aborted || lifetime.signal.aborted) {
+      autoStates.delete(key)
+      return null
+    }
+    try {
+      payload.agent.session.append('llm/retry-started', { retryId, turn: payload.turn, step: payload.step, retry })
+    } catch (error) {
+      autoStates.delete(key)
+      logger?.warn?.(`${LOG_PREFIX} could not start an automatic retry for %s: %s`, payload.agent.id, errorMessage(error))
+      return null
+    }
+    logger?.info?.(
+      `${LOG_PREFIX} auto-retrying %s turn %d step %d (%s, code %s, retry %d/%d after %d ms)`,
+      payload.agent.id, payload.turn, payload.step, category, failureCode(failure), retry, autoConfig.maxRetries, delayMs,
+    )
+    return { kind: 'retry' }
+  }
+
+  /**
    * Let every downstream/automatic recovery policy decide first, then hold a
    * terminal failure for the user.
    * @param payload - request-error or request-finish payload.
@@ -146,6 +272,8 @@ export function apply(ctx, config) {
     const downstream = await next()
     const { agent, turn, step, signal, retryPolicy } = payload
     if (!shouldHold({ downstream, signal, failure, retryPolicy })) return downstream
+    const automatic = await maybeAutoRetry(payload, failure, provider)
+    if (automatic !== null) return automatic
 
     logger?.debug?.(
       `${LOG_PREFIX} holding a terminal failure for %s turn %d step %d provider %s code %s`,
@@ -163,7 +291,10 @@ export function apply(ctx, config) {
   // pass straight through; only a failed or aborted attempt can be held.
   ctx.on('agent/request-finish', async (payload, next) => {
     const reason = payload?.reason
-    if (reason?.kind !== 'error' && reason?.kind !== 'aborted') return next()
+    if (reason?.kind !== 'error' && reason?.kind !== 'aborted') {
+      autoStates.delete(`${payload.agent.id}:${payload.turn}:${payload.step}`)
+      return next()
+    }
     return handleFailure(payload, next, reason.failure, payload.config?.provider)
   })
 
@@ -176,6 +307,10 @@ export function apply(ctx, config) {
   ctx.on('agent/disposed', ({ agent }) => {
     const waiter = pending.get(String(agent.id))
     if (waiter !== undefined) waiter.settle(undefined, WAIT_REASONS.disposed)
+    const prefix = `${agent.id}:`
+    for (const key of [...autoStates.keys()]) {
+      if (key.startsWith(prefix)) autoStates.delete(key)
+    }
   })
 
   ctx.inject(['commands', 'agents'], (commandCtx) => {
@@ -207,9 +342,9 @@ export function apply(ctx, config) {
           logger?.info?.(`${LOG_PREFIX} the user retried the failed turn for %s as a new turn`, key)
           return { kind: 'success' }
         } catch (error) {
-          const message = error !== null && typeof error === 'object' && typeof error.message === 'string' && error.message !== ''
-            ? error.message
-            : 'Could not start the retry turn.'
+          const message = errorMessage(error) === 'Unknown error'
+            ? 'Could not start the retry turn.'
+            : errorMessage(error)
           logger?.warn?.(`${LOG_PREFIX} could not start a retry turn for %s: %s`, key, message)
           return { kind: 'error', text: message }
         }
@@ -221,6 +356,7 @@ export function apply(ctx, config) {
   // a plugin that no longer exists.
   ctx.effect(() => () => {
     lifetime.abort()
+    autoStates.clear()
     for (const waiter of [...pending.values()]) waiter.settle(undefined, WAIT_REASONS.unload)
   }, 'model-request-retry: release suspended requests')
 }

@@ -7,6 +7,7 @@ import { NO_LIVE_AGENT_TEXT, NO_WAITING_TEXT } from '../plugin/src/protocol.js'
  * @param {{ timeoutMs?: number }} config - raw plugin row config.
  */
 function mount(config = {}, agents = new Map()) {
+  config = { autoRetryMax: 0, ...config }
   let listener
   let finishListener
   let disposedListener
@@ -54,6 +55,11 @@ function mount(config = {}, agents = new Map()) {
   }
 }
 
+/** Let one async Host turn reach its pending manual wait. */
+function settle() {
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
 function payload(overrides = {}) {
   const controller = new AbortController()
   return {
@@ -95,7 +101,7 @@ async function retryDecision() {
   const host = mount()
   const request = payload()
   const decision = host.listener(request.value, async () => undefined)
-  await Promise.resolve()
+  await settle()
   const result = host.command.handler({ agent: { id: 'session-1' }, rawInput: '' })
   assert.equal(result.kind, 'success')
   assert.deepEqual(await decision, { kind: 'retry' })
@@ -106,7 +112,7 @@ async function cancelDecision() {
   const host = mount()
   const request = payload()
   const decision = host.listener(request.value, async () => undefined)
-  await Promise.resolve()
+  await settle()
   const result = host.command.handler({ agent: { id: 'session-1' }, rawInput: 'cancel' })
   assert.equal(result.kind, 'success')
   assert.equal(await decision, undefined)
@@ -117,7 +123,7 @@ async function abortedWait() {
   const host = mount()
   const request = payload()
   const decision = host.listener(request.value, async () => undefined)
-  await Promise.resolve()
+  await settle()
   request.controller.abort()
   assert.equal(await decision, undefined)
   host.dispose()
@@ -172,7 +178,7 @@ async function finishFailureHoldsAndRetries() {
   const host = mount()
   const request = finishPayload({ config: { provider: 'finish-channel' } })
   const decision = host.finishListener(request.value, async () => undefined)
-  await Promise.resolve()
+  await settle()
   const result = host.command.handler({ agent: { id: 'session-1' }, rawInput: '' })
   assert.equal(result.kind, 'success')
   assert.deepEqual(await decision, { kind: 'retry' })
@@ -207,6 +213,140 @@ async function finishAlwaysModeSkipsWait() {
   const decision = await host.finishListener(request.value, async () => undefined)
   assert.equal(decision, undefined)
   host.dispose()
+}
+
+function autoAgent() {
+  const events = []
+  return {
+    events,
+    agent: {
+      id: 'session-1',
+      session: { append: (type, data) => events.push({ type, data }) },
+    },
+  }
+}
+
+async function autoRetrySchedulesWithOfficialEvents() {
+  const host = mount({ autoRetryMax: 3, autoRetryInitialDelayMs: 0, autoRetryMaxDelayMs: 0 })
+  const { agent, events } = autoAgent()
+  try {
+    const decision = await host.finishListener(finishPayload({ agent }).value, async () => undefined)
+    assert.deepEqual(decision, { kind: 'retry' })
+    assert.deepEqual(events.map((event) => event.type), ['llm/retry', 'llm/retry-started'])
+    const retry = events[0].data
+    assert.equal(retry.retry, 1)
+    assert.equal(retry.maxRetries, 3)
+    assert.equal(retry.mode, 'normal')
+    assert.equal(retry.policyKey, 'model-request-retry:auto')
+    assert.equal(retry.provider, 'scnet')
+    assert.equal(retry.failure.code, 'SERVER')
+    assert.equal(typeof retry.retryId, 'string')
+    assert.deepEqual(events[1].data, { retryId: retry.retryId, turn: 1, step: 1, retry: 1 })
+    const text = loggedText(host.logs)
+    assert.match(text, /auto-retrying/)
+    assert.ok(!text.includes('boom'), 'the auto-retry log never contains the failure message')
+  } finally {
+    host.dispose()
+  }
+}
+
+async function autoRetryAccepts510InvalidRequest() {
+  const host = mount({ autoRetryMax: 3, autoRetryInitialDelayMs: 0, autoRetryMaxDelayMs: 0 })
+  const { agent, events } = autoAgent()
+  try {
+    const request = finishPayload({
+      agent,
+      reason: {
+        kind: 'error',
+        failure: { message: '510 {"error":{"type":"invalid_request_error","code":"510"}}', code: 'INVALID_REQUEST', status: 510 },
+      },
+    })
+    const decision = await host.finishListener(request.value, async () => undefined)
+    assert.deepEqual(decision, { kind: 'retry' })
+    assert.equal(events[0].type, 'llm/retry')
+    assert.equal(events[0].data.failure.status, 510)
+  } finally {
+    host.dispose()
+  }
+}
+
+async function autoRetryExhaustsThenHoldsForUser() {
+  const host = mount({ autoRetryMax: 2, autoRetryInitialDelayMs: 0, autoRetryMaxDelayMs: 0 })
+  const { agent, events } = autoAgent()
+  try {
+    assert.deepEqual(await host.finishListener(finishPayload({ agent }).value, async () => undefined), { kind: 'retry' })
+    assert.deepEqual(await host.finishListener(finishPayload({ agent }).value, async () => undefined), { kind: 'retry' })
+    assert.equal(events.filter((event) => event.type === 'llm/retry').length, 2)
+    const pending = host.finishListener(finishPayload({ agent }).value, async () => undefined)
+    await settle()
+    const result = host.command.handler({ agent: { id: 'session-1' }, rawInput: '' })
+    assert.equal(result.kind, 'success')
+    assert.deepEqual(await pending, { kind: 'retry' })
+    assert.match(loggedText(host.logs), /automatic retries exhausted/)
+  } finally {
+    host.dispose()
+  }
+}
+
+async function autoRetrySkipsBillingAndContent() {
+  const host = mount({ autoRetryMax: 3, autoRetryInitialDelayMs: 0, autoRetryMaxDelayMs: 0 })
+  const { agent, events } = autoAgent()
+  try {
+    const billing = finishPayload({
+      agent,
+      reason: { kind: 'error', failure: { message: 'insufficient balance', code: 'QUOTA' } },
+    })
+    const billingDecision = host.finishListener(billing.value, async () => undefined)
+    await settle()
+    assert.equal(events.length, 0)
+    host.command.handler({ agent: { id: 'session-1' }, rawInput: 'cancel' })
+    assert.equal(await billingDecision, undefined)
+
+    const content = finishPayload({
+      agent,
+      reason: {
+        kind: 'error',
+        failure: { message: 'Input text data may contain inappropriate content', code: 'INVALID_REQUEST', status: 400 },
+      },
+    })
+    const contentDecision = host.finishListener(content.value, async () => undefined)
+    await settle()
+    assert.equal(events.length, 0)
+    host.command.handler({ agent: { id: 'session-1' }, rawInput: 'cancel' })
+    assert.equal(await contentDecision, undefined)
+  } finally {
+    host.dispose()
+  }
+}
+
+async function autoRetryStopsWhenTurnAborts() {
+  const host = mount({ autoRetryMax: 3, autoRetryInitialDelayMs: 40, autoRetryMaxDelayMs: 40 })
+  const { agent, events } = autoAgent()
+  try {
+    const request = finishPayload({ agent })
+    const decision = host.finishListener(request.value, async () => undefined)
+    await settle()
+    request.controller.abort()
+    assert.equal(await decision, undefined)
+    assert.deepEqual(events.map((event) => event.type), ['llm/retry'])
+  } finally {
+    host.dispose()
+  }
+}
+
+async function autoRetryDisabledLeavesManualWait() {
+  const host = mount({ autoRetryMax: 0 })
+  const { agent, events } = autoAgent()
+  try {
+    const pending = host.finishListener(finishPayload({ agent }).value, async () => undefined)
+    await settle()
+    assert.equal(events.length, 0)
+    const result = host.command.handler({ agent: { id: 'session-1' }, rawInput: '' })
+    assert.equal(result.kind, 'success')
+    assert.deepEqual(await pending, { kind: 'retry' })
+  } finally {
+    host.dispose()
+  }
 }
 
 async function missingWaiterReportsError() {
@@ -277,7 +417,7 @@ async function explicitTargetSettlesChildWaiter() {
   const host = mount()
   const request = payload()
   const decision = host.listener(request.value, async () => undefined)
-  await Promise.resolve()
+  await settle()
   // A subagent conversation runs the command through its ordinary parent
   // Session and names the waiting child Session as the argument.
   const result = host.command.handler({ agent: { id: 'session-parent' }, rawInput: 'session-1' })
@@ -290,7 +430,7 @@ async function explicitTargetCancelsChildWaiter() {
   const host = mount()
   const request = payload()
   const decision = host.listener(request.value, async () => undefined)
-  await Promise.resolve()
+  await settle()
   const result = host.command.handler({ agent: { id: 'session-parent' }, rawInput: 'cancel session-1' })
   assert.equal(result.kind, 'success')
   assert.equal(await decision, undefined)
@@ -309,7 +449,7 @@ async function unloadReleasesWaiter() {
   const host = mount()
   const request = payload()
   const decision = host.listener(request.value, async () => undefined)
-  await Promise.resolve()
+  await settle()
   host.dispose()
   assert.equal(await decision, undefined)
 }
@@ -371,7 +511,7 @@ async function agentDisposalReleasesWaiter() {
   const host = mount()
   const request = payload()
   const decision = host.listener(request.value, async () => undefined)
-  await Promise.resolve()
+  await settle()
   host.disposedListener({ agent: { id: 'session-1' } })
   assert.equal(await decision, undefined)
   host.dispose()
@@ -381,10 +521,10 @@ async function repeatedFailureSupersedesWaiter() {
   const host = mount()
   const first = payload()
   const firstDecision = host.listener(first.value, async () => undefined)
-  await Promise.resolve()
+  await settle()
   const second = payload({ turn: 1, step: 2 })
   const secondDecision = host.listener(second.value, async () => undefined)
-  await Promise.resolve()
+  await settle()
   // The first wait is released when the same agent fails again.
   assert.equal(await firstDecision, undefined)
   const result = host.command.handler({ agent: { id: 'session-1' }, rawInput: '' })
@@ -401,7 +541,7 @@ async function logsNeverContainFailureMessage() {
   const host = mount()
   const request = payload({ failure: { message: 'super-secret-credential-echo', code: 'SERVER' } })
   const decision = host.listener(request.value, async () => undefined)
-  await Promise.resolve()
+  await settle()
   host.command.handler({ agent: { id: 'session-1' }, rawInput: '' })
   await decision
   host.dispose()
@@ -429,6 +569,12 @@ const tests = [
   ['a downstream finish retry decision is passed through', finishDownstreamRetryPassesThrough],
   ['an aborted finish does not prompt', finishAbortedFailureSkipsWait],
   ['an always-mode finish policy does not prompt', finishAlwaysModeSkipsWait],
+  ['an eligible failure auto-retries with official retry events', autoRetrySchedulesWithOfficialEvents],
+  ['a 510 invalid-request failure auto-retries', autoRetryAccepts510InvalidRequest],
+  ['automatic retries exhaust into the manual wait', autoRetryExhaustsThenHoldsForUser],
+  ['billing and content failures never auto-retry', autoRetrySkipsBillingAndContent],
+  ['an aborted turn stops an automatic retry', autoRetryStopsWhenTurnAborts],
+  ['autoRetryMax zero keeps the manual wait', autoRetryDisabledLeavesManualWait],
   ['a command without a live agent reports an error', missingWaiterReportsError],
   ['a post-turn retry starts a new turn', postTurnRetryStartsNewTurn],
   ['a post-turn cancel does nothing', postTurnCancelDoesNothing],

@@ -13,15 +13,40 @@
  */
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS, readTimeout } from './protocol.js'
+import {
+  DEFAULT_AUTO_RETRY_INITIAL_DELAY_MS,
+  DEFAULT_AUTO_RETRY_MAX,
+  DEFAULT_AUTO_RETRY_MAX_DELAY_MS,
+  DEFAULT_TIMEOUT_MS,
+  MAX_AUTO_RETRY,
+  MAX_AUTO_RETRY_DELAY_MS,
+  MAX_TIMEOUT_MS,
+  readAutoRetry,
+  readTimeout,
+} from './protocol.js'
 
 /** Description shown next to the field in the Config inspector. */
 const TIMEOUT_DESCRIPTION =
   'How long a failed model request waits for the user; 0 waits until the user decides.'
 
+const AUTO_RETRY_MAX_DESCRIPTION =
+  'Bounded automatic retries after built-in policies give up, only for network, transient, and request-parameter failures.'
+const AUTO_RETRY_INITIAL_DELAY_DESCRIPTION =
+  'Initial delay in milliseconds before the first plugin-owned automatic retry.'
+const AUTO_RETRY_MAX_DELAY_DESCRIPTION =
+  'Maximum delay in milliseconds between plugin-owned automatic retries.'
+
 /** The validated shape every resolution path produces. */
 function validate(value) {
-  return { value: { timeoutMs: readTimeout(value) } }
+  const auto = readAutoRetry(value)
+  return {
+    value: {
+      timeoutMs: readTimeout(value),
+      autoRetryMax: auto.maxRetries,
+      autoRetryInitialDelayMs: auto.initialDelayMs,
+      autoRetryMaxDelayMs: auto.maxDelayMs,
+    },
+  }
 }
 
 /** Minimal Standard Schema used when Schemastery cannot be resolved. */
@@ -111,7 +136,32 @@ export const Config = typeof z === 'function'
         .min(0)
         .max(MAX_TIMEOUT_MS)
         .default(DEFAULT_TIMEOUT_MS)
+        .volatile()
         .description(TIMEOUT_DESCRIPTION),
+      autoRetryMax: z
+        .number()
+        .step(1)
+        .min(0)
+        .max(MAX_AUTO_RETRY)
+        .default(DEFAULT_AUTO_RETRY_MAX)
+        .volatile()
+        .description(AUTO_RETRY_MAX_DESCRIPTION),
+      autoRetryInitialDelayMs: z
+        .number()
+        .step(1)
+        .min(0)
+        .max(MAX_AUTO_RETRY_DELAY_MS)
+        .default(DEFAULT_AUTO_RETRY_INITIAL_DELAY_MS)
+        .volatile()
+        .description(AUTO_RETRY_INITIAL_DELAY_DESCRIPTION),
+      autoRetryMaxDelayMs: z
+        .number()
+        .step(1)
+        .min(0)
+        .max(MAX_AUTO_RETRY_DELAY_MS)
+        .default(DEFAULT_AUTO_RETRY_MAX_DELAY_MS)
+        .volatile()
+        .description(AUTO_RETRY_MAX_DELAY_DESCRIPTION),
     })
     .default({})
   : fallbackConfig

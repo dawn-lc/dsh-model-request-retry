@@ -7,7 +7,7 @@
 | 字段 | 值 |
 |---|---|
 | 名称 | `dsh-model-request-retry` |
-| 版本 | `2.2.0` |
+| 版本 | `2.3.0` |
 | DSH | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` |
 | 分发方式 | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
 | 许可 | [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可） |
@@ -16,11 +16,17 @@ bundle 通过 `cordis.patch.yml` 插入一行 Host 配置，并通过 `dsh.clien
 
 ## 组成
 
-Host 半部分（`index.js`）在 DSH 0.4 监听 `agent/request-finish`，在 DSH 0.3 保留 `agent/request-error`，都在自动重试策略之后运行。成功的 `request-finish` 直接透传，只有 `error`/`aborted` 结束才可能被挂起。终态失败会保持打开，等用户决定。重试返回 `{ kind: 'retry' }`，Agent 循环在同一个打开的 turn 内重跑该 step；放弃则释放 turn。
+Host 半部分（`index.js`）在 DSH 0.4 监听 `agent/request-finish`，在 DSH 0.3 保留 `agent/request-error`，都在内置重试策略之后运行。成功的 `request-finish` 直接透传，只有 `error`/`aborted` 结束才可能被处理。内置策略放弃后，插件对符合条件的网络/瞬时错误和请求参数错误再自动重试最多 `autoRetryMax` 次，并带退避；这些重试写入官方 `llm/retry` / `llm/retry-started` 事件，内置重试行因此会显示进度。次数用尽后，终态失败才保持打开，等用户决定。重试返回 `{ kind: 'retry' }`，Agent 循环在同一个打开的 turn 内重跑该 step；放弃则释放 turn。
+
+自动重试不包含计费/配额、凭据/鉴权、内容审核、上下文溢出和配置/模型选择错误；这些直接进入手动行。`510` 或非内容审核的 `INVALID_REQUEST` 属于请求参数错误，会自动重试；内容审核类 `400` 不会。
 
 `/retry-model` 命令负责把 Client 行接到 Host。没有打开的 step 时，它用 `Agent.followup()` 发一条简短用户消息，从现有历史开新 turn。子会话已经不在运行时返回明确错误。
 
 Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Definition，并在 `conversation.chat.node` 下以 `model-request-retry` 为 key 注册渲染器。失败信息来自持久的 `assistant/attempt` 流和 `turn/end.reason.error`，不新增 Session 事件类型。八种语言的运行时字典也在这个文件里。
+
+## 设置卡片
+
+四个字段在 Host Config schema 中声明为 `.volatile()`，通过 DSH `configForms` 实时编辑。Client 用 `configForms.get('model-request-retry')` 取得表单，用 `configForms.whileServed()` 等待 namespace，再注册以 `dsh-model-request-retry` 为 key 的 `plugins.bundle.config` 卡片。卡片出现在 **Plugins** > **dsh-model-request-retry** > **Configuration** 页面：四个数字输入框、保存按钮和状态提示。缺少 `configForms` 服务时卡片直接不显示。
 
 ## 配置
 
@@ -29,26 +35,29 @@ Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Def
   name: 'dsh-model-request-retry'
   config:
     timeoutMs: 0
+    autoRetryMax: 3
+    autoRetryInitialDelayMs: 1000
+    autoRetryMaxDelayMs: 8000
 ```
 
-`timeoutMs: 0` 表示等待用户。正数 `5000` 到 `3600000` 会在该时长后释放 turn；失败行仍然保留，之后可以再次重试。能从 DSH 安装解析到 Schemastery 时使用原生 Config schema，否则使用 Standard Schema 回退，保证激活校验仍然可用。
+`timeoutMs: 0` 表示等待用户。正数 `5000` 到 `3600000` 会在该时长后释放 turn；失败行仍然保留，之后可以再次重试。`autoRetryMax` 范围 `0`–`10`（默认 `3`）。`autoRetryInitialDelayMs`（默认 `1000`）每次重试后翻倍，上限为 `autoRetryMaxDelayMs`（默认 `8000`）。能从 DSH 安装解析到 Schemastery 时使用原生 Config schema，否则使用 Standard Schema 回退，保证激活校验仍然可用。
 
 ## 兼容性
 
 - DSH `0.3.0-rc.4`–`0.3.x`，或 `0.4.0-alpha.1`–`0.4.x`。
 - 可以作为 npm 包 `dsh-model-request-retry` 安装，也可以从本仓库的本地检出安装。
 - 使用运行中 DSH 自带的 Node.js。
-- Client 依赖：`dsh-api-remotes`、`dsh-api-session-controller`、`dsh-client-locale`、`dsh-client-ui-chat`、`dsh-client-ui-conversation`、`dsh-client-ui-slots`。
+- Client 依赖：`dsh-api-remotes`、`dsh-api-session-controller`、`dsh-client-locale`、`dsh-client-ui-chat`、`dsh-client-ui-conversation`、`dsh-client-ui-plugin-manager`、`dsh-client-ui-settings`、`dsh-client-ui-slots`。
 - 不替换内置的 `model-retry` 和 `turn-error` 渲染器。
 
 ## 文件
 
 | 路径 | 作用 |
 |---|---|
-| `index.js` | Host：失败等待、`/retry-model`、Config 导出 |
-| `src/protocol.js` | 纯函数：超时、命令解析、是否挂起、稳定文案 |
+| `index.js` | Host：有限自动重试、失败等待、`/retry-model`、Config 导出 |
+| `src/protocol.js` | 纯函数：超时、自动重试分类、命令解析、是否挂起、稳定文案 |
 | `src/config.js` | Config schema 与 Standard Schema 回退 |
-| `client.js` | Conversation Definition、行渲染、locale 字典 |
+| `client.js` | Conversation Definition、行渲染、设置卡片、locale 字典 |
 | `cordis.patch.yml` | 插入 Host 行和默认配置 |
 | `locale/*.json` | Plugin Manager 标题、描述、详情页路径 |
 | `icon.svg` | 改编自 Lucide `rotate-cw` 的重试图标 |
@@ -66,7 +75,7 @@ npm test
 npm run check
 ```
 
-测试覆盖 protocol 辅助函数、Host 等待生命周期、Client Definition 与渲染、locale/清单契约，以及行样式使用的主题 token。没有测试依赖。
+测试覆盖 protocol 辅助函数、自动重试分类与生命周期、Host 等待生命周期、Client Definition 与渲染、设置卡片、locale/清单契约，以及行样式使用的主题 token。没有测试依赖。
 
 ## 限制
 

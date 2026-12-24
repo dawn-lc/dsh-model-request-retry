@@ -35,6 +35,24 @@ window.__ModuleLoader__.load({
       '@media (hover:hover){.dsh-mrr-button:not(:disabled):hover{background:var(--dsw-alias-bg-layer-1)}}',
       '.dsh-mrr-status{color:var(--dsw-alias-label-secondary);font-size:12px}',
       '.dsh-mrr-note{color:var(--dsw-alias-label-secondary);margin-top:2px;font-size:12px}',
+      '.dsh-mrr-settings{display:grid;gap:14px;max-width:720px;padding:4px 0 8px}',
+      '.dsh-mrr-settings-head{display:grid;gap:4px}',
+      '.dsh-mrr-settings-title{margin:0;font-size:16px;font-weight:600;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mrr-settings-intro{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
+      '.dsh-mrr-fields{display:grid;gap:10px}',
+      '.dsh-mrr-field{display:grid;grid-template-columns:minmax(160px,1fr) 160px;gap:8px 16px;align-items:center}',
+      '.dsh-mrr-field label{color:var(--dsw-alias-label-primary);font-size:13px}',
+      '.dsh-mrr-input{box-sizing:border-box;width:100%;height:30px;padding:0 8px;border-radius:var(--dsw-radius-sm,8px);border:.5px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}',
+      '.dsh-mrr-input:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px}',
+      '.dsh-mrr-input:disabled{opacity:.55}',
+      '.dsh-mrr-settings-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
+      '.dsh-mrr-settings-save{box-sizing:border-box;height:30px;padding:0 14px;border-radius:var(--dsw-radius-sm,8px);border:1px solid var(--dsw-alias-brand-primary);background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:13px;cursor:pointer}',
+      '.dsh-mrr-settings-save:disabled{opacity:.55;cursor:default}',
+      '.dsh-mrr-settings-save:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px}',
+      '.dsh-mrr-settings-notice{color:var(--dsw-alias-label-secondary);font-size:12px}',
+      '.dsh-mrr-settings-notice[data-kind="error"]{color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-mrr-settings-notice[data-kind="ok"]{color:var(--dsw-alias-state-success-primary)}',
+      '@media (max-width:600px){.dsh-mrr-field{grid-template-columns:1fr;gap:4px}}',
     ].join('')
 
     const en = {
@@ -53,6 +71,20 @@ window.__ModuleLoader__.load({
       'error.expired': 'This request is no longer waiting for a retry (it may have timed out or DSH restarted).',
       'error.noTarget': 'Retry is unavailable: no ordinary session can receive the retry action.',
       'error.noAgent': 'Retry is unavailable: the failed session is no longer live.',
+      'settings.title': 'Retry settings',
+      'settings.intro': 'Automatic retries run after built-in policies. Billing, auth, content, context, and configuration errors are never retried automatically.',
+      'settings.timeoutMs': 'Wait for the user (ms)',
+      'settings.autoRetryMax': 'Automatic retries',
+      'settings.autoRetryInitialDelayMs': 'First delay (ms)',
+      'settings.autoRetryMaxDelayMs': 'Max delay (ms)',
+      'settings.save': 'Save',
+      'settings.saving': 'Saving…',
+      'settings.saved': 'Saved',
+      'settings.failed': 'Save failed',
+      'settings.invalid': 'Enter a valid value',
+      'settings.loading': 'Loading…',
+      'settings.unavailable': 'Configuration form unavailable',
+      'settings.readOnly': 'Read-only in this profile',
     }
 
     const zh = {
@@ -71,6 +103,20 @@ window.__ModuleLoader__.load({
       'error.expired': '这次请求已不再等待重试（可能已超时或 DSH 已重启）。',
       'error.noTarget': '无法重试：找不到可以执行重试的普通会话。',
       'error.noAgent': '无法重试：失败的会话已不在运行。',
+      'settings.title': '重试设置',
+      'settings.intro': '自动重试在内置策略之后运行。计费、鉴权、内容审核、上下文和配置错误不会自动重试。',
+      'settings.timeoutMs': '等待用户决定（毫秒）',
+      'settings.autoRetryMax': '自动重试次数',
+      'settings.autoRetryInitialDelayMs': '首次延迟（毫秒）',
+      'settings.autoRetryMaxDelayMs': '最大延迟（毫秒）',
+      'settings.save': '保存',
+      'settings.saving': '保存中…',
+      'settings.saved': '已保存',
+      'settings.failed': '保存失败',
+      'settings.invalid': '请输入有效值',
+      'settings.loading': '加载中…',
+      'settings.unavailable': '配置表单不可用',
+      'settings.readOnly': '当前配置在此 profile 中为只读',
     }
 
     const ja = {
@@ -89,6 +135,20 @@ window.__ModuleLoader__.load({
       'error.expired': 'このリクエストはもう再試行を待っていません（タイムアウトしたか、DSH が再起動した可能性があります）。',
       'error.noTarget': '再試行できません：再試行を受け取れる通常セッションが見つかりません。',
       'error.noAgent': '再試行できません：失敗したセッションはもう稼働していません。',
+      'settings.title': '再試行設定',
+      'settings.intro': '自動再試行は組み込みポリシーの後に実行されます。課金、認証、コンテンツ、コンテキスト、設定のエラーは自動再試行されません。',
+      'settings.timeoutMs': 'ユーザーを待つ時間（ミリ秒）',
+      'settings.autoRetryMax': '自動再試行回数',
+      'settings.autoRetryInitialDelayMs': '初回遅延（ミリ秒）',
+      'settings.autoRetryMaxDelayMs': '最大遅延（ミリ秒）',
+      'settings.save': '保存',
+      'settings.saving': '保存中…',
+      'settings.saved': '保存しました',
+      'settings.failed': '保存に失敗しました',
+      'settings.invalid': '有効な値を入力してください',
+      'settings.loading': '読み込み中…',
+      'settings.unavailable': '設定フォームは利用できません',
+      'settings.readOnly': 'このプロファイルでは読み取り専用です',
     }
 
     const es = {
@@ -107,6 +167,20 @@ window.__ModuleLoader__.load({
       'error.expired': 'Esta solicitud ya no espera un reintento (puede haber expirado o DSH se reinició).',
       'error.noTarget': 'No se puede reintentar: no hay una sesión ordinaria que pueda recibir la acción.',
       'error.noAgent': 'No se puede reintentar: la sesión fallida ya no está activa.',
+      'settings.title': 'Configuración de reintentos',
+      'settings.intro': 'Los reintentos automáticos se ejecutan después de las políticas integradas. Los errores de facturación, autenticación, contenido, contexto y configuración nunca se reintentan.',
+      'settings.timeoutMs': 'Tiempo de espera del usuario (ms)',
+      'settings.autoRetryMax': 'Reintentos automáticos',
+      'settings.autoRetryInitialDelayMs': 'Primer retardo (ms)',
+      'settings.autoRetryMaxDelayMs': 'Retardo máximo (ms)',
+      'settings.save': 'Guardar',
+      'settings.saving': 'Guardando…',
+      'settings.saved': 'Guardado',
+      'settings.failed': 'Error al guardar',
+      'settings.invalid': 'Introduce un valor válido',
+      'settings.loading': 'Cargando…',
+      'settings.unavailable': 'Formulario de configuración no disponible',
+      'settings.readOnly': 'Solo lectura en este perfil',
     }
 
     const fr = {
@@ -125,6 +199,20 @@ window.__ModuleLoader__.load({
       'error.expired': "Cette requête n'attend plus de nouvelle tentative (elle a peut-être expiré ou DSH a redémarré).",
       'error.noTarget': "Impossible de réessayer : aucune session ordinaire ne peut recevoir l'action.",
       'error.noAgent': "Impossible de réessayer : la session en échec n'est plus active.",
+      'settings.title': 'Paramètres de nouvelle tentative',
+      'settings.intro': 'Les tentatives automatiques s’exécutent après les politiques intégrées. Les erreurs de facturation, d’authentification, de contenu, de contexte et de configuration ne sont jamais réessayées.',
+      'settings.timeoutMs': 'Délai d’attente de l’utilisateur (ms)',
+      'settings.autoRetryMax': 'Tentatives automatiques',
+      'settings.autoRetryInitialDelayMs': 'Premier délai (ms)',
+      'settings.autoRetryMaxDelayMs': 'Délai maximal (ms)',
+      'settings.save': 'Enregistrer',
+      'settings.saving': 'Enregistrement…',
+      'settings.saved': 'Enregistré',
+      'settings.failed': 'Échec de l’enregistrement',
+      'settings.invalid': 'Saisissez une valeur valide',
+      'settings.loading': 'Chargement…',
+      'settings.unavailable': 'Formulaire de configuration indisponible',
+      'settings.readOnly': 'Lecture seule dans ce profil',
     }
 
     const de = {
@@ -143,6 +231,20 @@ window.__ModuleLoader__.load({
       'error.expired': 'Diese Anfrage wartet nicht mehr auf eine Wiederholung (möglicherweise abgelaufen oder DSH wurde neu gestartet).',
       'error.noTarget': 'Wiederholung nicht möglich: Keine gewöhnliche Sitzung kann die Aktion empfangen.',
       'error.noAgent': 'Wiederholung nicht möglich: Die fehlgeschlagene Sitzung ist nicht mehr aktiv.',
+      'settings.title': 'Wiederholungseinstellungen',
+      'settings.intro': 'Automatische Wiederholungen laufen nach den integrierten Richtlinien. Abrechnungs-, Authentifizierungs-, Inhalts-, Kontext- und Konfigurationsfehler werden nie automatisch wiederholt.',
+      'settings.timeoutMs': 'Wartezeit auf Benutzer (ms)',
+      'settings.autoRetryMax': 'Automatische Wiederholungen',
+      'settings.autoRetryInitialDelayMs': 'Erste Verzögerung (ms)',
+      'settings.autoRetryMaxDelayMs': 'Maximale Verzögerung (ms)',
+      'settings.save': 'Speichern',
+      'settings.saving': 'Speichern…',
+      'settings.saved': 'Gespeichert',
+      'settings.failed': 'Speichern fehlgeschlagen',
+      'settings.invalid': 'Gültigen Wert eingeben',
+      'settings.loading': 'Wird geladen…',
+      'settings.unavailable': 'Konfigurationsformular nicht verfügbar',
+      'settings.readOnly': 'In diesem Profil schreibgeschützt',
     }
 
     const ru = {
@@ -161,6 +263,20 @@ window.__ModuleLoader__.load({
       'error.expired': 'Этот запрос больше не ожидает повтора (возможно, истек тайм-аут или DSH перезапустился).',
       'error.noTarget': 'Повтор невозможен: нет обычной сессии, которая может принять действие.',
       'error.noAgent': 'Повтор невозможен: сессия с ошибкой больше не активна.',
+      'settings.title': 'Настройки повтора',
+      'settings.intro': 'Автоматические повторы запускаются после встроенных политик. Ошибки оплаты, аутентификации, контента, контекста и конфигурации никогда не повторяются автоматически.',
+      'settings.timeoutMs': 'Ожидание пользователя (мс)',
+      'settings.autoRetryMax': 'Автоматические повторы',
+      'settings.autoRetryInitialDelayMs': 'Первая задержка (мс)',
+      'settings.autoRetryMaxDelayMs': 'Максимальная задержка (мс)',
+      'settings.save': 'Сохранить',
+      'settings.saving': 'Сохранение…',
+      'settings.saved': 'Сохранено',
+      'settings.failed': 'Не удалось сохранить',
+      'settings.invalid': 'Введите корректное значение',
+      'settings.loading': 'Загрузка…',
+      'settings.unavailable': 'Форма конфигурации недоступна',
+      'settings.readOnly': 'Только чтение в этом профиле',
     }
 
     const pt = {
@@ -179,6 +295,20 @@ window.__ModuleLoader__.load({
       'error.expired': 'Esta solicitação não espera mais uma nova tentativa (pode ter expirado ou o DSH reiniciou).',
       'error.noTarget': 'Não é possível tentar novamente: nenhuma sessão comum pode receber a ação.',
       'error.noAgent': 'Não é possível tentar novamente: a sessão com falha não está mais ativa.',
+      'settings.title': 'Configurações de nova tentativa',
+      'settings.intro': 'As novas tentativas automáticas são executadas após as políticas integradas. Erros de cobrança, autenticação, conteúdo, contexto e configuração nunca são repetidos automaticamente.',
+      'settings.timeoutMs': 'Tempo de espera do usuário (ms)',
+      'settings.autoRetryMax': 'Novas tentativas automáticas',
+      'settings.autoRetryInitialDelayMs': 'Primeiro atraso (ms)',
+      'settings.autoRetryMaxDelayMs': 'Atraso máximo (ms)',
+      'settings.save': 'Salvar',
+      'settings.saving': 'Salvando…',
+      'settings.saved': 'Salvo',
+      'settings.failed': 'Falha ao salvar',
+      'settings.invalid': 'Insira um valor válido',
+      'settings.loading': 'Carregando…',
+      'settings.unavailable': 'Formulário de configuração indisponível',
+      'settings.readOnly': 'Somente leitura neste perfil',
     }
 
     /**
@@ -578,6 +708,143 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    const SETTINGS_FIELDS = [
+      { key: 'timeoutMs', min: 0, max: 3_600_000, step: 1_000 },
+      { key: 'autoRetryMax', min: 0, max: 10, step: 1 },
+      { key: 'autoRetryInitialDelayMs', min: 0, max: 600_000, step: 100 },
+      { key: 'autoRetryMaxDelayMs', min: 0, max: 600_000, step: 100 },
+    ]
+    const SETTINGS_DEFAULTS = {
+      timeoutMs: 0,
+      autoRetryMax: 3,
+      autoRetryInitialDelayMs: 1_000,
+      autoRetryMaxDelayMs: 8_000,
+    }
+
+    /**
+     * Bundle configuration card, following the same live-config pattern as
+     * dsh-context: a volatile Config schema on the Host, a ConfigForm obtained
+     * from configForms, and a root-scoped plugins.bundle.config contribution.
+     * @param props - configForms form and the localized translator.
+     */
+    function ConfigPanel({ configForm, t }) {
+      const subscribe = React.useCallback((listener) => configForm.subscribe(listener), [configForm])
+      const readSnapshot = React.useCallback(() => configForm.getSnapshot(), [configForm])
+      const snapshot = React.useSyncExternalStore(subscribe, readSnapshot, readSnapshot)
+      const [draft, setDraft] = React.useState(null)
+      const [notice, setNotice] = React.useState(null)
+      const [busy, setBusy] = React.useState(false)
+      const revision = snapshot.revision
+
+      React.useEffect(() => {
+        setDraft(null)
+      }, [revision])
+
+      const style = h('style', { key: 'style', children: CSS })
+      const header = h('div', { key: 'head', className: 'dsh-mrr-settings-head' }, [
+        h('h3', { key: 'title', className: 'dsh-mrr-settings-title', children: t('settings.title') }),
+        h('p', { key: 'intro', className: 'dsh-mrr-settings-intro', children: t('settings.intro') }),
+      ])
+      if (snapshot.status !== 'ready' || snapshot.value === null || snapshot.value === undefined) {
+        return h(React.Fragment, null, [
+          style,
+          h('div', { key: 'panel', className: 'dsh-mrr-settings' }, [
+            header,
+            h('p', { key: 'state', className: 'dsh-mrr-settings-notice', role: 'status', children: t(snapshot.status === 'loading' ? 'settings.loading' : 'settings.unavailable') }),
+          ]),
+        ])
+      }
+
+      const writable = snapshot.writable === true
+      const source = draft ?? snapshot.value
+      const change = (key, value) => {
+        setDraft({ ...source, [key]: value })
+      }
+      const save = async () => {
+        if (busy || !writable) return
+        const next = {}
+        for (const field of SETTINGS_FIELDS) {
+          const raw = source[field.key] ?? SETTINGS_DEFAULTS[field.key]
+          const text = typeof raw === 'string' ? raw.trim() : String(raw)
+          const value = Number(text)
+          if (text === '' || !Number.isInteger(value) || value < field.min || value > field.max) {
+            setNotice('invalid')
+            return
+          }
+          next[field.key] = value
+        }
+        setBusy(true)
+        setNotice(null)
+        try {
+          const accepted = await configForm.mutate(SETTINGS_FIELDS.map((field) => ({
+            op: 'set',
+            path: [field.key],
+            value: next[field.key],
+          })), snapshot.revision)
+          if (accepted) {
+            setDraft(next)
+            setNotice('saved')
+          } else {
+            setNotice('failed')
+          }
+        } catch (_error) {
+          setNotice('failed')
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      return h(React.Fragment, null, [
+        style,
+        h('div', { key: 'panel', className: 'dsh-mrr-settings' }, [
+          header,
+          h('div', { key: 'fields', className: 'dsh-mrr-fields' }, SETTINGS_FIELDS.map((field) => h('div', {
+            key: field.key,
+            className: 'dsh-mrr-field',
+          }, [
+            h('label', { key: 'label', htmlFor: 'dsh-mrr-setting-' + field.key, children: t('settings.' + field.key) }),
+            h('input', {
+              key: 'input',
+              id: 'dsh-mrr-setting-' + field.key,
+              className: 'dsh-mrr-input',
+              type: 'number',
+              min: field.min,
+              max: field.max,
+              step: field.step,
+              inputMode: 'numeric',
+              disabled: busy || !writable,
+              value: source[field.key] ?? SETTINGS_DEFAULTS[field.key],
+              onChange: (event) => change(field.key, event.target.value),
+            }),
+          ]))),
+          h('div', { key: 'foot', className: 'dsh-mrr-settings-foot' }, [
+            h('button', {
+              key: 'save',
+              type: 'button',
+              className: 'dsh-mrr-settings-save',
+              disabled: busy || !writable,
+              onClick: save,
+              children: busy ? t('settings.saving') : t('settings.save'),
+            }),
+            notice === null ? null : h('span', {
+              key: 'notice',
+              className: 'dsh-mrr-settings-notice',
+              role: 'status',
+              'aria-live': 'polite',
+              'data-kind': notice === 'saved' ? 'ok' : 'error',
+              children: t('settings.' + notice),
+            }),
+            writable ? null : h('span', {
+              key: 'readonly',
+              className: 'dsh-mrr-settings-notice',
+              role: 'status',
+              children: t('settings.readOnly'),
+            }),
+          ]),
+        ]),
+      ])
+    }
+
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { en, zh, ja, es, fr, de, ru, pt }), 'model-request-retry: dictionaries')
       ctx.effect(() => ctx.uiConversation.events.register(definition), 'model-request-retry: conversation definition')
@@ -596,6 +863,18 @@ window.__ModuleLoader__.load({
           },
         }),
       }, RetryRow))
+      // Optional live settings card. It appears once the Host exposes the
+      // volatile fields through configForms; deployments without them simply
+      // do not get the card.
+      ctx.inject(['configForms'], (formCtx) => {
+        const form = formCtx.configForms.get('model-request-retry')
+        formCtx.effect(() => formCtx.configForms.whileServed(['model-request-retry'], () => formCtx.slots.inject('plugins.bundle.config', () => formCtx.slots.register({
+          name: 'plugins.bundle.config',
+          key: 'dsh-model-request-retry',
+          locale: NS,
+          inject: () => ({ configForm: form }),
+        }, ConfigPanel))), 'model-request-retry: settings card')
+      })
     }
 
     return {
