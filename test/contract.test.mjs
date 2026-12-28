@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import vm from 'node:vm'
 import { loadClient, mountClient } from './support/client-harness.mjs'
 import { Config } from '../plugin/src/config.js'
 
@@ -11,8 +12,8 @@ const pluginDir = path.join(repoRoot, 'plugin')
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-model-request-retry')
-assert.equal(manifest.version, '2.4.0')
-assert.equal(manifest.engines?.dsh, '^0.3.0-rc.4 || ^0.4.0-alpha.1')
+assert.equal(manifest.version, '3.0.0')
+assert.equal(manifest.engines?.dsh, '^0.4.0-rc.1')
 assert.equal(manifest.private, undefined)
 assert.equal(manifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(manifest.author, 'dawn-lc')
@@ -43,7 +44,7 @@ for (const file of [
 ]) {
   assert.ok(fs.existsSync(path.join(pluginDir, file)), `${file} exists`)
 }
-for (const file of ['README.md', 'README.zh.md', '.gitignore', '.github/workflows/ci.yml']) {
+for (const file of ['README.md', 'README.zh.md', 'CHANGELOG.md', '.gitignore', '.github/workflows/ci.yml']) {
   assert.ok(fs.existsSync(path.join(repoRoot, file)), `${file} exists at the repository root`)
 }
 for (const locale of ['en', 'zh', 'ja', 'es', 'fr', 'de', 'ru', 'pt']) {
@@ -59,7 +60,7 @@ assert.ok(manifest.files.includes('LICENSE'))
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
-assert.equal(rootManifest.version, '2.4.0')
+assert.equal(rootManifest.version, '3.0.0')
 assert.equal(rootManifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
@@ -146,31 +147,213 @@ assert.ok(clientSource.includes(noWaiting), 'Client maps the Host text')
 assert.ok(hostSource.includes('retry-model'), 'Host registers the command')
 assert.ok(clientSource.includes(`'retry-model'`) || clientSource.includes('retry-model'), 'Client bridges the command')
 
-// --- Theme token audit ------------------------------------------------------
-// The aliases the running DSH 0.4.0-alpha.1 exposes through Theme.listTokens.
-const themeTokens = [
-  '--dsw-alias-bg-base',
-  '--dsw-alias-bg-layer-1',
-  '--dsw-alias-bg-layer-2',
-  '--dsw-alias-bg-overlay',
-  '--dsw-alias-border-l1',
-  '--dsw-alias-border-l2',
-  '--dsw-alias-brand-primary',
-  '--dsw-alias-label-primary',
-  '--dsw-alias-label-secondary',
-  '--dsw-alias-state-error-primary',
-  '--dsw-alias-state-business-primary',
-  '--dsw-alias-state-idle-primary',
-  '--dsw-alias-state-success-primary',
-  '--dsw-alias-state-warn-primary',
-  '--dsw-specific-sidebar-fill',
-]
-const found = [...new Set(clientSource.match(/--dsw-alias-[a-z0-9-]+/g) ?? [])]
-for (const token of found) {
-  assert.ok(themeTokens.includes(token), `${token} exists in the running theme`)
+// --- Shared styling contract ------------------------------------------------
+// Controls come from DSH's shared UI primitives resolved through the page's
+// baseline module table. The only plugin CSS is a scoped layout sheet for the
+// compact settings card: dsh-mrr-* classes only, layout and state helpers
+// only, DSW tokens for every color, no self-drawn control skin or pseudo
+// selectors, and no inline style objects.
+assert.ok(clientSource.includes("require('@deepseek-ai/dsh-client-ui-primitives/client')"), 'client resolves DSH primitives through the loader')
+const primitiveImport = clientSource.match(/const \{([^}]+)\} = require\('@deepseek-ai\/dsh-client-ui-primitives\/client'\)/)
+assert.ok(primitiveImport, 'client destructures the shared primitives')
+const importedPrimitives = primitiveImport[1].split(',').map(name => name.trim()).filter(Boolean)
+for (const name of ['Button', 'FailureNotice', 'Input']) {
+  assert.ok(importedPrimitives.includes(name), 'client imports the ' + name + ' primitive')
 }
-assert.ok(!found.includes('--dsw-alias-label-tertiary'), 'retired alias is not referenced')
-assert.ok(found.length > 0, 'the row styles theme tokens')
+for (const legacy of ['SettingsForm', 'SettingsFormModel', 'SettingsValueField']) {
+  assert.ok(!importedPrimitives.includes(legacy), 'the compact card no longer uses ' + legacy)
+  assert.ok(!clientSource.includes(legacy), 'client source has no ' + legacy + ' reference')
+}
+assert.ok(!/h\(\s*['"](?:input|button|select|textarea|option|svg)['"]/.test(clientSource), 'no hand-drawn native controls or SVG')
+assert.ok(!/<(?:svg|select|textarea|button|input)\b/i.test(clientSource), 'no control markup strings')
+assert.ok(!/style\s*:\s*[{a-zA-Z]/.test(clientSource), 'no inline style props')
+assert.ok(!clientSource.includes('style='), 'no inline style attributes')
+assert.equal((clientSource.match(/h\('style'/g) ?? []).length, 1, 'exactly one scoped style element')
+
+// Extract and parse the CSS array so the guard checks the real rules rather
+// than a hand-maintained copy.
+const cssStart = clientSource.indexOf('const CSS = [')
+const cssEnd = clientSource.indexOf("].join('')", cssStart)
+assert.ok(cssStart >= 0 && cssEnd > cssStart, 'client declares its scoped CSS array')
+const cssArraySource = clientSource.slice(cssStart + 'const CSS = '.length, cssEnd + 1)
+const cssParts = vm.runInNewContext(cssArraySource, {}, { timeout: 1_000 })
+assert.ok(Array.isArray(cssParts) && cssParts.length > 0, 'CSS is a non-empty string array')
+assert.ok(cssParts.every(part => typeof part === 'string'))
+const cssText = cssParts.join('')
+
+function parseCssRules(text) {
+  const rules = []
+  let index = 0
+  while (index < text.length) {
+    while (index < text.length && /\s/.test(text[index])) index += 1
+    if (index >= text.length) break
+    const open = text.indexOf('{', index)
+    assert.ok(open !== -1, 'unterminated CSS block near ' + text.slice(index, index + 40))
+    const prelude = text.slice(index, open).trim()
+    let depth = 1
+    let cursor = open + 1
+    while (cursor < text.length && depth > 0) {
+      if (text[cursor] === '{') depth += 1
+      else if (text[cursor] === '}') depth -= 1
+      cursor += 1
+    }
+    assert.equal(depth, 0, 'unbalanced CSS block ' + prelude)
+    const body = text.slice(open + 1, cursor - 1).trim()
+    if (prelude.startsWith('@')) {
+      assert.match(prelude, /^@media \(max-width:\d+px\)$/, 'only narrow-width media queries are allowed')
+      for (const rule of parseCssRules(body)) rules.push({ ...rule, media: prelude })
+    } else {
+      rules.push({ media: null, selector: prelude, declarations: body })
+    }
+    index = cursor
+  }
+  return rules
+}
+const cssRules = parseCssRules(cssText)
+assert.ok(cssRules.length >= 12, 'the scoped layout sheet keeps the compact card rules')
+assert.ok(cssRules.every(rule => rule.media === null || /^@media \(max-width:\d+px\)$/.test(rule.media)))
+
+const ALLOWED_CLASSES = new Set([
+  'dsh-mrr-settings', 'dsh-mrr-settings-group', 'dsh-mrr-settings-title', 'dsh-mrr-settings-intro',
+  'dsh-mrr-settings-fields', 'dsh-mrr-field', 'dsh-mrr-row', 'dsh-mrr-label',
+  'dsh-mrr-input', 'dsh-mrr-input-invalid', 'dsh-mrr-input-disabled',
+  'dsh-mrr-field-error', 'dsh-mrr-settings-note', 'dsh-mrr-settings-foot',
+])
+const ALLOWED_PROPERTIES = new Set([
+  'display', 'box-sizing', 'flex', 'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis',
+  'align-items', 'align-self', 'justify-content', 'gap', 'row-gap', 'column-gap',
+  'width', 'min-width', 'max-width',
+  'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+  'color', 'font-size', 'font-weight', 'line-height', 'letter-spacing',
+  'text-align', 'font-variant-numeric', 'opacity', 'border-color',
+])
+const HARDCODED_COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|color|color-mix)\(|\b(?:white|black|red|green|blue|gray|grey|yellow|orange|purple|pink|transparent|currentColor)\b/i
+const usedClasses = new Set()
+const declarationsBySelector = new Map()
+for (const rule of cssRules) {
+  assert.ok(rule.declarations.length > 0, 'rule ' + rule.selector + ' has declarations')
+  for (const rawSelector of rule.selector.split(',')) {
+    const selector = rawSelector.trim()
+    assert.ok(selector.length > 0, 'empty selector')
+    assert.ok(selector.startsWith('.dsh-mrr-'), 'selector is scoped to dsh-mrr-*: ' + selector)
+    assert.ok(!selector.includes('#'), 'no id selectors: ' + selector)
+    assert.ok(!selector.includes('::'), 'no pseudo-elements: ' + selector)
+    const withoutAttributes = selector.replace(/\[[^\]]*\]/g, '')
+    assert.ok(!withoutAttributes.includes(':'), 'no pseudo-class selectors: ' + selector)
+    for (const attribute of selector.match(/\[[^\]]*\]/g) ?? []) {
+      assert.match(attribute, /^\[data-kind="(?:ok|error)"\]$/, 'only the footer data-kind state is selected: ' + selector)
+    }
+    const classes = withoutAttributes.match(/\.[A-Za-z0-9_-]+/g) ?? []
+    assert.ok(classes.length > 0, 'selector names a dsh-mrr-* class: ' + selector)
+    for (const cls of classes) {
+      const name = cls.slice(1)
+      assert.ok(ALLOWED_CLASSES.has(name), 'class ' + name + ' is on the scoped layout whitelist')
+      usedClasses.add(name)
+    }
+    const elementPart = withoutAttributes.replace(/\.[A-Za-z0-9_-]+/g, '').trim()
+    assert.ok(!/(^|[\s>+~])(?:button|select|textarea|svg|option|a|span|div|p|h[1-6])\b/i.test(elementPart), 'no element selectors other than the native input: ' + selector)
+    if (elementPart !== '') {
+      assert.equal(elementPart, 'input', 'the only element selector is the native input: ' + selector)
+      assert.equal(selector, '.dsh-mrr-input input', 'the native input may only receive numeric alignment: ' + selector)
+    }
+    const declarations = new Map()
+    for (const rawDeclaration of rule.declarations.split(';')) {
+      const declaration = rawDeclaration.trim()
+      if (declaration === '') continue
+      const colon = declaration.indexOf(':')
+      assert.ok(colon > 0, 'malformed declaration ' + declaration)
+      const property = declaration.slice(0, colon).trim()
+      const value = declaration.slice(colon + 1).trim()
+      assert.ok(ALLOWED_PROPERTIES.has(property), 'property ' + property + ' is a layout or state helper only (in ' + selector + ')')
+      assert.ok(value.length > 0, 'empty value for ' + property)
+      assert.ok(!HARDCODED_COLOR.test(value), 'no hard-coded colors in ' + property + ': ' + value)
+      for (const token of value.matchAll(/var\(\s*(--[a-z0-9-]+)/gi)) {
+        assert.match(token[1], /^--(?:dsw|dsh)-/, 'CSS variables must be DSH tokens: ' + token[1])
+      }
+      if (property === 'color' || property === 'border-color') {
+        assert.match(value, /^var\(--dsw-[a-z0-9-]+\)$|^inherit$/, property + ' must use a DSW token or inherit: ' + value)
+      }
+      if (property === 'opacity') assert.match(value, /^(?:0(?:\.\d+)?|\.\d+|1)$/, 'opacity is a disabled-state helper')
+      assert.ok(!declarations.has(property), 'duplicate declaration ' + property + ' in ' + selector)
+      declarations.set(property, value)
+    }
+    assert.ok(declarations.size > 0, 'selector ' + selector + ' has declarations')
+    const key = (rule.media === null ? '' : rule.media + ' ') + selector
+    assert.ok(!declarationsBySelector.has(key), 'duplicate selector ' + key)
+    declarationsBySelector.set(key, declarations)
+  }
+}
+assert.deepEqual([...usedClasses].sort(), [...ALLOWED_CLASSES].sort(), 'the stylesheet uses exactly the whitelisted layout classes')
+const declarationsOf = (selector) => {
+  const declarations = declarationsBySelector.get(selector)
+  assert.ok(declarations, 'expected rule ' + selector)
+  return declarations
+}
+// The native Input wrapper only supplies its size; height, radius, border,
+// background, and focus styling stay in the primitive's own stylesheet.
+const inputWrapper = declarationsOf('.dsh-mrr-input')
+assert.deepEqual([...inputWrapper.keys()].sort(), ['box-sizing', 'flex', 'width'])
+assert.equal(inputWrapper.get('flex'), 'none')
+assert.equal(inputWrapper.get('width'), '118px')
+assert.deepEqual([...declarationsOf('.dsh-mrr-input input').keys()].sort(), ['font-variant-numeric', 'text-align'])
+assert.equal(declarationsOf('.dsh-mrr-input input').get('text-align'), 'right')
+const invalidRule = declarationsOf('.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-invalid')
+assert.deepEqual([...invalidRule.keys()], ['border-color'])
+assert.equal(invalidRule.get('border-color'), 'var(--dsw-alias-state-error-primary)')
+const disabledRule = declarationsOf('.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-disabled')
+assert.deepEqual([...disabledRule.keys()], ['opacity'])
+assert.equal(disabledRule.get('opacity'), '.5')
+
+// The unified user-plugin settings style (v3): container, heading, intro,
+// two-column rows, label typography, and footer/status copy share one spec.
+// Footer and status text use the tertiary label color; error states keep the
+// DSW error token.
+const containerRule = declarationsOf('.dsh-mrr-settings')
+assert.equal(containerRule.get('width'), '100%')
+assert.equal(containerRule.get('max-width'), '960px')
+assert.equal(containerRule.get('padding'), '4px 0')
+assert.equal(containerRule.get('color'), 'var(--dsw-alias-label-primary)')
+const titleRule = declarationsOf('.dsh-mrr-settings-title')
+assert.equal(titleRule.get('margin'), '0')
+assert.equal(titleRule.get('font-size'), '16px')
+assert.equal(titleRule.get('font-weight'), '600')
+assert.equal(titleRule.get('line-height'), '24px')
+assert.equal(titleRule.get('letter-spacing'), '.01em')
+const introRule = declarationsOf('.dsh-mrr-settings-intro')
+assert.equal(introRule.get('margin'), '4px 0 0')
+assert.equal(introRule.get('font-size'), '13px')
+assert.equal(introRule.get('line-height'), '20px')
+assert.equal(introRule.get('color'), 'var(--dsw-alias-label-secondary)')
+const rowRule = declarationsOf('.dsh-mrr-row')
+assert.equal(rowRule.get('display'), 'flex')
+assert.equal(rowRule.get('align-items'), 'center')
+assert.equal(rowRule.get('justify-content'), 'space-between')
+assert.equal(rowRule.get('gap'), '24px')
+assert.equal(rowRule.get('padding'), '10px 0')
+assert.equal(declarationsOf('@media (max-width:520px) .dsh-mrr-row').get('gap'), '14px')
+const labelRule = declarationsOf('.dsh-mrr-label')
+assert.equal(labelRule.get('font-size'), '14px')
+assert.equal(labelRule.get('font-weight'), '400')
+assert.equal(labelRule.get('line-height'), '22px')
+assert.equal(labelRule.get('color'), 'var(--dsw-alias-label-primary)')
+for (const selector of ['.dsh-mrr-settings-note', '.dsh-mrr-settings-foot']) {
+  const copyRule = declarationsOf(selector)
+  assert.equal(copyRule.get('font-size'), '12px', selector + ' font-size')
+  assert.equal(copyRule.get('line-height'), '18px', selector + ' line-height')
+  assert.equal(copyRule.get('color'), 'var(--dsw-alias-label-tertiary)', selector + ' color')
+}
+assert.equal(declarationsOf('.dsh-mrr-settings-foot').get('margin-top'), '14px')
+assert.equal(declarationsOf('.dsh-mrr-settings-foot[data-kind="error"]').get('color'), 'var(--dsw-alias-state-error-primary)')
+const fieldErrorRule = declarationsOf('.dsh-mrr-field-error')
+assert.equal(fieldErrorRule.get('font-size'), '12px')
+assert.equal(fieldErrorRule.get('line-height'), '18px')
+assert.equal(fieldErrorRule.get('color'), 'var(--dsw-alias-state-error-primary)')
+
+assert.ok(!clientSource.includes('is-error'), 'the footer error state is data-kind, not a non-prefixed class')
+for (const legacy of ['dsh-mrr-button', 'dsh-mrr-dot', 'dsh-mrr-copy', 'dsh-mrr-title', 'dsh-mrr-message', 'dsh-mrr-code', 'dsh-mrr-actions', 'dsh-mrr-status', 'dsh-mrr-note', 'dsh-mrr-error']) {
+  assert.ok(!clientSource.includes(legacy), 'old self-drawn class ' + legacy + ' stays removed')
+}
 
 // --- Optional live profile check -------------------------------------------
 const profileDir = process.env.DSH_PROFILE_DIR

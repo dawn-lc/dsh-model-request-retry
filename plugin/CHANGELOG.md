@@ -1,0 +1,13 @@
+# Changelog
+
+Notable changes to `dsh-model-request-retry` are documented here.
+
+## [3.0.0] - 2026-12-28
+
+### Changed
+
+- **Settings card restored to the compact auto-saving layout on DSH's native `Input`.** The four numeric fields now use `@deepseek-ai/dsh-client-ui-primitives/client`'s `Input` primitive (native 32px wrapper, radius, border, background, and focus ring) in label-left / right-aligned 118px rows under the **Retry settings** heading and intro, with the “Changes save automatically and apply immediately. No restart is needed.” footer. The explicit SettingsForm / Save / Discard / Overridden / Reset chrome is gone.
+- Each field saves itself through `configForms` on blur or `Enter`; `Esc` discards its draft. Invalid or out-of-range drafts (including an empty draft) stay visible with inline feedback and write nothing; a refused or failed write keeps the last accepted value in effect, leaves the draft visible, and reports **Save failed**. Read-only profiles disable the native inputs and show the read-only note.
+- The failure row keeps the shared `FailureNotice` — including its native inline Retry button and busy/disabled states — and the shared `Button` for Dismiss.
+- A small scoped stylesheet supplies only the compact layout and state helpers (`dsh-mrr-*` classes only, DSW tokens only, no hard-coded colors, no control skins, no pseudo selectors): the 118px `Input` wrapper, right-aligned tabular numerals, the invalid wrapper border mapped to `--dsw-alias-state-error-primary`, and disabled opacity. The styling contract now enforces this scoped whitelist and requires the `Input`, `FailureNotice`, and `Button` primitives.
+- **Unified settings-page typography (v3).** The settings footer and the status/read-only notes now use 12/18 copy with `--dsw-alias-label-tertiary` instead of the secondary label token; error states keep `--dsw-alias-state-error-primary`. The container (max-width 960px, padding 4px 0), 16/600/24 heading, 13/20 secondary intro, 14/22 primary labels, two-column rows (gap 24px, padding 10px 0, 14px gap at ≤520px), and native 118px right-aligned tabular `Input` were checked against the shared user-plugin settings style and are now asserted explicitly by the contract test.

@@ -7,8 +7,8 @@ Package reference for the DSH bundle in `plugin/`. Installation, screenshots, an
 | Field | Value |
 |---|---|
 | Name | `dsh-model-request-retry` |
-| Version | `2.4.0` |
-| DSH | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` |
+| Version | `3.0.0` |
+| DSH | `^0.4.0-rc.1` |
 | Distribution | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
 | License | [MITNC-1.0](LICENSE) for original work (source-available, not OSI-approved); icon includes ISC and MIT portions |
 
@@ -26,7 +26,7 @@ The Client half (`client.js`) registers a Conversation Definition keyed by turn 
 
 ## Settings card
 
-All four fields are declared `.volatile()` in the Host Config schema and edited live through DSH `configForms`. The Client obtains the form with `configForms.get('model-request-retry')`, waits for its namespace with `configForms.whileServed()`, and registers a `plugins.bundle.config` card keyed by `dsh-model-request-retry`. The card appears on the bundle's page under **Plugins** > **dsh-model-request-retry** > **Configuration**. It renders four numeric inputs, a Save button, and a status message; a missing `configForms` service simply leaves the card absent.
+All four fields are declared `.volatile()` in the Host Config schema and edited live through DSH `configForms`. The Client obtains the form with `configForms.get('model-request-retry')`, waits for its namespace with `configForms.whileServed()`, and registers a `plugins.bundle.config` card keyed by `dsh-model-request-retry`. The card appears on the bundle's page under **Plugins** > **dsh-model-request-retry** > **Settings**. Its controls are DSH's shared UI primitives resolved through the baseline module table — `require('@deepseek-ai/dsh-client-ui-primitives/client')` supplies `Input` for the four numeric fields (and `FailureNotice` plus `Button` for the failure row) — so the native 32px height, radius, border, background, and focus ring all come from DSH's own `Input` styling. The card restores the compact pre-migration layout: the **Retry settings** heading and intro, four label-left / right-aligned 118px input rows, and the auto-save footer. A small scoped stylesheet (`dsh-mrr-*` classes only, DSW tokens only) carries just the layout and state helpers: the `Input` wrapper is sized to 118px, its inner native input is right-aligned with tabular numerals, invalid maps the wrapper border to `--dsw-alias-state-error-primary`, and disabled maps to 0.5 opacity. Typography matches the unified user-plugin settings style: container max-width 960px with 4px vertical padding, 16/600/24 heading, 13/20 secondary intro, 14/22 primary labels, 24px row gap with 10px vertical row padding (14px gap at ≤520px), and 12/18 tertiary footer/status copy with error states on `--dsw-alias-state-error-primary`. Each field saves itself on blur or `Enter` through `configForm.set`; `Esc` discards the draft. Invalid or out-of-range text (including an empty draft) shows an inline alert and writes nothing; an accepted write shows **Saved**; a refused or rejected write keeps the last accepted value in effect, leaves the draft visible, and reports **Save failed**. A missing `configForms` service simply leaves the card absent.
 
 ## Configuration
 
@@ -44,10 +44,11 @@ All four fields are declared `.volatile()` in the Host Config schema and edited 
 
 ## Compatibility
 
-- DSH `0.3.0-rc.4`–`0.3.x`, or `0.4.0-alpha.1`–`0.4.x`.
+- DSH `0.4.0-rc.1` or a later `0.4.x` release.
 - Installed as the npm package `dsh-model-request-retry`, or from a local checkout of this repository.
 - Node.js as bundled with the running DSH.
 - Client APIs: `dsh-api-remotes`, `dsh-api-session-controller`, `dsh-client-locale`, `dsh-client-ui-chat`, `dsh-client-ui-conversation`, `dsh-client-ui-plugin-manager`, `dsh-client-ui-settings`, and `dsh-client-ui-slots`.
+- Shared UI: `@deepseek-ai/dsh-client-ui-primitives` is an implicit baseline external resolved with the loader's `require` (not a runtime dependency and never bundled). The primitives used here (`Input`, `FailureNotice`, and `Button`) need DSH `0.4.0-rc.1` or a later 0.4 release.
 - The built-in `model-retry` and `turn-error` renderers are left alone.
 
 ## Files
@@ -75,7 +76,7 @@ npm test
 npm run check
 ```
 
-The suite covers the protocol helpers, auto-retry classification and lifecycle, the Host wait lifecycle, the Client Definition and renderer, the settings card, the locale and manifest contract, and the theme tokens used by the row. There are no test dependencies.
+The suite covers the protocol helpers, auto-retry classification and lifecycle, the Host wait lifecycle, the Client Definition and renderer, the settings card's native `Input` tree and auto-save behavior (blur and Enter, Esc, range validation, refusals, read-only, loading and unavailable states), the locale and manifest contract, and a styling contract proving the client requires the shared primitives, renders no hand-drawn native controls or inline styles, and ships only a scoped `dsh-mrr-*` layout sheet: whitelisted classes and layout/state properties, DSW tokens only, no hard-coded colors, no control skins, and no pseudo selectors. There are no test dependencies.
 
 ## Limits
 

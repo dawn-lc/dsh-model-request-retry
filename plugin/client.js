@@ -3,6 +3,11 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
+    // DSH's shared UI primitives, resolved from the page's baseline module table.
+    // Their styles travel with the DSH bundles; the only plugin CSS below is the
+    // compact settings layout and the error/disabled states the primitives leave
+    // to their owner, expressed with DSW tokens.
+    const { Button, FailureNotice, Input } = require('@deepseek-ai/dsh-client-ui-primitives/client')
 
     /** Locale namespace and Chat node kind owned by this plugin. */
     const NS = 'model-request-retry'
@@ -19,22 +24,14 @@ window.__ModuleLoader__.load({
     /** Upper bound for walking subagent ancestors toward the nearest ordinary Session. */
     const MAX_ANCESTOR_DEPTH = 64
 
+    /**
+     * Scoped layout and state helpers for the settings card. Controls come from
+     * DSH's shared primitives, so this sheet carries no control skin: it only
+     * places the title, rows, and labels, fixes the native Input wrapper at the
+     * original 118px with right-aligned numbers, and maps invalid/disabled
+     * states to DSW tokens. Every rule is scoped to dsh-mrr-* classes.
+     */
     const CSS = [
-      '.dsh-mrr-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:start;gap:8px;padding:2px 0;font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px))}',
-      '.dsh-mrr-dot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-error-primary);margin-top:7px}',
-      '.dsh-mrr-copy{min-width:0;overflow-wrap:anywhere}',
-      '.dsh-mrr-title{color:var(--dsw-alias-state-error-primary);margin-right:6px;font-weight:600}',
-      '.dsh-mrr-message{color:var(--dsw-alias-label-secondary);white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}',
-      '.dsh-mrr-code{color:var(--dsw-alias-label-secondary);margin-left:6px;font:var(--dsw-font-markdown-code-block-small,600 12px/18px monospace)}',
-      '.dsh-mrr-error{color:var(--dsw-alias-state-error-primary);margin-top:2px;font-size:12px}',
-      '.dsh-mrr-actions{display:flex;align-items:center;align-self:center;gap:6px}',
-      '.dsh-mrr-button{box-sizing:border-box;height:24px;padding:0 10px;border-radius:var(--dsw-radius-sm,8px);border:.5px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;transition:background-color .12s,color .12s}',
-      '.dsh-mrr-button:disabled{opacity:.55;cursor:default}',
-      '.dsh-mrr-button-primary{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}',
-      '.dsh-mrr-button:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px}',
-      '@media (hover:hover){.dsh-mrr-button:not(:disabled):hover{background:var(--dsw-alias-bg-layer-1)}}',
-      '.dsh-mrr-status{color:var(--dsw-alias-label-secondary);font-size:12px}',
-      '.dsh-mrr-note{color:var(--dsw-alias-label-secondary);margin-top:2px;font-size:12px}',
       '.dsh-mrr-settings{box-sizing:border-box;display:flex;flex-direction:column;width:100%;max-width:960px;padding:4px 0;color:var(--dsw-alias-label-primary)}',
       '.dsh-mrr-settings-group{display:flex;flex-direction:column}',
       '.dsh-mrr-settings-title{margin:0;color:inherit;font-size:16px;font-weight:600;line-height:24px;letter-spacing:.01em}',
@@ -43,15 +40,14 @@ window.__ModuleLoader__.load({
       '.dsh-mrr-field{display:flex;flex-direction:column}',
       '.dsh-mrr-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:10px 0}',
       '.dsh-mrr-label{min-width:0;font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}',
-      '.dsh-mrr-input{box-sizing:border-box;flex:none;width:118px;height:32px;margin:0;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:30px;font-variant-numeric:tabular-nums;text-align:right;outline:none}',
-      '.dsh-mrr-input:focus{border-color:var(--dsw-alias-brand-primary)}',
-      '.dsh-mrr-input:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary));outline-offset:2px}',
-      '.dsh-mrr-input[aria-invalid="true"]{border-color:var(--dsw-alias-state-error-primary)}',
-      '.dsh-mrr-input:disabled{opacity:.5;cursor:default}',
+      '.dsh-mrr-input{box-sizing:border-box;flex:none;width:118px}',
+      '.dsh-mrr-input input{text-align:right;font-variant-numeric:tabular-nums}',
+      '.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-invalid{border-color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-disabled{opacity:.5}',
       '.dsh-mrr-field-error{margin:0 0 4px;font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary)}',
-      '.dsh-mrr-settings-note{margin:0 0 6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
-      '.dsh-mrr-settings-foot{margin-top:14px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
-      '.dsh-mrr-settings-foot.is-error{color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-mrr-settings-note{margin:0 0 6px;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}',
+      '.dsh-mrr-settings-foot{margin-top:14px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}',
+      '.dsh-mrr-settings-foot[data-kind="error"]{color:var(--dsw-alias-state-error-primary)}',
       '@media (max-width:520px){.dsh-mrr-row{gap:14px}}',
     ].join('')
 
@@ -86,6 +82,8 @@ window.__ModuleLoader__.load({
       'settings.loading': 'Loading…',
       'settings.unavailable': 'Configuration form unavailable',
       'settings.readOnly': 'Read-only in this profile',
+      'settings.overridden': 'Overridden',
+      'settings.reset': 'Reset to default',
     }
 
     const zh = {
@@ -119,6 +117,8 @@ window.__ModuleLoader__.load({
       'settings.loading': '加载中…',
       'settings.unavailable': '配置表单不可用',
       'settings.readOnly': '当前配置在此 profile 中为只读',
+      'settings.overridden': '已覆盖',
+      'settings.reset': '恢复默认',
     }
 
     const ja = {
@@ -152,6 +152,8 @@ window.__ModuleLoader__.load({
       'settings.loading': '読み込み中…',
       'settings.unavailable': '設定フォームは利用できません',
       'settings.readOnly': 'このプロファイルでは読み取り専用です',
+      'settings.overridden': '上書き済み',
+      'settings.reset': '既定に戻す',
     }
 
     const es = {
@@ -185,6 +187,8 @@ window.__ModuleLoader__.load({
       'settings.loading': 'Cargando…',
       'settings.unavailable': 'Formulario de configuración no disponible',
       'settings.readOnly': 'Solo lectura en este perfil',
+      'settings.overridden': 'Sobrescrito',
+      'settings.reset': 'Restablecer',
     }
 
     const fr = {
@@ -218,6 +222,8 @@ window.__ModuleLoader__.load({
       'settings.loading': 'Chargement…',
       'settings.unavailable': 'Formulaire de configuration indisponible',
       'settings.readOnly': 'Lecture seule dans ce profil',
+      'settings.overridden': 'Remplacé',
+      'settings.reset': 'Réinitialiser',
     }
 
     const de = {
@@ -251,6 +257,8 @@ window.__ModuleLoader__.load({
       'settings.loading': 'Wird geladen…',
       'settings.unavailable': 'Konfigurationsformular nicht verfügbar',
       'settings.readOnly': 'In diesem Profil schreibgeschützt',
+      'settings.overridden': 'Überschrieben',
+      'settings.reset': 'Zurücksetzen',
     }
 
     const ru = {
@@ -284,6 +292,8 @@ window.__ModuleLoader__.load({
       'settings.loading': 'Загрузка…',
       'settings.unavailable': 'Форма конфигурации недоступна',
       'settings.readOnly': 'Только чтение в этом профиле',
+      'settings.overridden': 'Переопределено',
+      'settings.reset': 'Сбросить',
     }
 
     const pt = {
@@ -317,6 +327,8 @@ window.__ModuleLoader__.load({
       'settings.loading': 'Carregando…',
       'settings.unavailable': 'Formulário de configuração indisponível',
       'settings.readOnly': 'Somente leitura neste perfil',
+      'settings.overridden': 'Substituído',
+      'settings.reset': 'Redefinir',
     }
 
     /**
@@ -660,59 +672,35 @@ window.__ModuleLoader__.load({
           : failure.message !== ''
             ? failure.message
             : t('message.fallback')
-      const code = failure === null || typeof failure !== 'object' || failure.code === undefined ? null : h('code', {
-        className: 'dsh-mrr-code',
-        children: failure.code,
-      })
-
-      let actions = h('div', { className: 'dsh-mrr-actions' }, [
-        h('button', {
-          key: 'retry',
-          type: 'button',
-          className: 'dsh-mrr-button dsh-mrr-button-primary',
-          disabled: busy !== null,
-          onClick: () => run('retry'),
-          children: t('action.retry'),
+      const code = failure === null || typeof failure !== 'object' || failure.code === undefined ? '' : failure.code
+      // The failure text lives in DSH's own FailureNotice, which supplies the
+      // notice styling, the inline Retry button and the busy spinner; Dismiss is
+      // a shared Button. No plugin CSS participates.
+      const noticeText = [
+        t('message.title') + ': ' + message + (code === '' ? '' : ' (' + code + ')'),
+        mode === 'turn' ? t('message.turnRetry') : '',
+        error === null ? '' : error,
+      ].filter(part => part !== '').join(' ')
+      return h('div', {
+        role: 'group',
+        'aria-label': t('message.title'),
+        'aria-busy': busy !== null || undefined,
+        'data-model-request-retry': seq,
+      }, [
+        h(FailureNotice, {
+          key: 'notice',
+          message: noticeText,
+          role: 'status',
+          retryLabel: busy === 'retry' ? t('status.retrying') : t('action.retry'),
+          retryBusy: busy === 'retry',
+          retryDisabled: busy !== null,
+          onRetry: () => run('retry'),
         }),
-        h('button', {
-          key: 'dismiss',
-          type: 'button',
-          className: 'dsh-mrr-button',
-          disabled: busy !== null,
-          onClick: dismiss,
-          children: t('action.dismiss'),
-        }),
-      ])
-      if (busy !== null) {
-        actions = h('span', {
-          className: 'dsh-mrr-status',
-          children: busy === 'retry' ? t('status.retrying') : t('status.dismissing'),
-        })
-      }
-
-      return h(React.Fragment, null, [
-        h('style', { key: 'style', children: CSS }),
-        h('div', {
-          key: 'row',
-          className: 'dsh-mrr-row',
-          'data-model-request-retry': seq,
-          role: 'group',
-          'aria-label': t('message.title'),
-          'aria-busy': busy !== null || undefined,
-          children: [
-            h('span', { key: 'dot', className: 'dsh-mrr-dot', 'aria-hidden': true }),
-            h('div', { key: 'copy', className: 'dsh-mrr-copy' }, [
-              h('span', { key: 'title', className: 'dsh-mrr-title', children: t('message.title') }),
-              h('span', { key: 'message', className: 'dsh-mrr-message', 'aria-live': 'polite', children: message }),
-              code,
-              mode === 'turn'
-                ? h('div', { key: 'turn-note', className: 'dsh-mrr-note', children: t('message.turnRetry') })
-                : null,
-              error === null ? null : h('div', { key: 'error', className: 'dsh-mrr-error', children: error }),
-            ]),
-            actions,
-          ],
-        }),
+        busy === 'cancel'
+          ? h('span', { key: 'stopping', role: 'status' }, t('status.dismissing'))
+          : busy === null
+            ? h(Button, { key: 'dismiss', variant: 'ghost', size: 'sm', onClick: dismiss }, t('action.dismiss'))
+            : null,
       ])
     }
 
@@ -733,6 +721,11 @@ window.__ModuleLoader__.load({
      * Bundle configuration card, following the same live-config pattern as
      * dsh-context: a volatile Config schema on the Host, a ConfigForm obtained
      * from configForms, and a root-scoped plugins.bundle.config contribution.
+     *
+     * The four numeric controls are DSH's shared Input primitive. Each row is
+     * the compact pre-migration label/input layout, sized and right-aligned by
+     * the scoped layout CSS while the native wrapper keeps DSH's own height,
+     * radius, border, background, and focus ring.
      * @param props - configForms form and the localized translator.
      */
     function ConfigPanel({ configForm, t }) {
@@ -761,6 +754,7 @@ window.__ModuleLoader__.load({
 
       const writable = snapshot.writable === true
       const busy = busyField !== null
+      const disabled = busy || !writable
       const currentNumber = key => snapshot.value[key] ?? SETTINGS_DEFAULTS[key]
       const textOf = key => {
         const draft = drafts[key]
@@ -831,10 +825,12 @@ window.__ModuleLoader__.load({
                 htmlFor: 'dsh-mrr-setting-' + field.key,
                 children: t('settings.' + field.key),
               }),
-              h('input', {
+              h(Input, {
                 key: 'input',
                 id: 'dsh-mrr-setting-' + field.key,
-                className: 'dsh-mrr-input',
+                className: 'dsh-mrr-input'
+                  + (invalid === field.key ? ' dsh-mrr-input-invalid' : '')
+                  + (disabled ? ' dsh-mrr-input-disabled' : ''),
                 type: 'text',
                 inputMode: 'numeric',
                 autoComplete: 'off',
@@ -845,7 +841,7 @@ window.__ModuleLoader__.load({
                 'data-model-request-retry-setting': field.key,
                 'aria-describedby': invalid === field.key ? 'dsh-mrr-setting-' + field.key + '-error' : undefined,
                 'aria-invalid': invalid === field.key || undefined,
-                disabled: busy || !writable,
+                disabled,
                 value: textOf(field.key),
                 onFocus: () => { if (invalid === field.key) setInvalid(null) },
                 onChange: (event) => change(field.key, event.target.value),
@@ -875,7 +871,7 @@ window.__ModuleLoader__.load({
           ]))),
           h('div', {
             key: 'foot',
-            className: 'dsh-mrr-settings-foot' + (notice === 'failed' ? ' is-error' : ''),
+            className: 'dsh-mrr-settings-foot',
             role: notice === 'failed' ? 'alert' : 'status',
             'aria-live': 'polite',
             'data-kind': notice === 'saved' ? 'ok' : notice === 'failed' ? 'error' : undefined,

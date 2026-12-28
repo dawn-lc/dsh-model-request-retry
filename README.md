@@ -10,12 +10,11 @@ DeepSeek Harness already retries model requests automatically when the route or 
 
 The row sits at the failed step and offers **Retry** and **Dismiss**. Retry runs the request again. Dismiss lets the turn end. The plugin does not add a second retry system on top of the built-in one; it only takes over after the automatic policies have stopped.
 
-Verified against DeepSeek Harness `0.4.0-alpha.1`. The same build keeps the
-legacy host path for `0.3.0-rc.4`.
+Verified against DeepSeek Harness `0.4.0-rc.1`. The settings card uses DSH's shared `Input` primitive and the failure row uses the shared `FailureNotice` and `Button` primitives, so the Client requires the `@deepseek-ai/dsh-client-ui-primitives` baseline module shipped with DSH `0.4.0-rc.1`.
 
 ## Requirements
 
-- DeepSeek Harness `0.3.0-rc.4`–`0.3.x`, or `0.4.0-alpha.1`–`0.4.x`.
+- DeepSeek Harness `0.4.0-rc.1` or a later `0.4.x` release.
 - The Node.js runtime bundled with DSH. The plugin has no runtime npm dependencies.
 
 ## Install
@@ -91,7 +90,7 @@ The automatic-retry settings are:
 
 Values are validated in the Config inspector and clamped again at activation. A failure that is never answered keeps its turn open, so set a finite timeout if you run unattended sessions and do not want that.
 
-The same four fields are available in a settings card under **Plugins → Model request retry → Settings**, styled like the other locally maintained plugins. Each numeric field saves itself through DSH `configForms` on blur or `Enter`; `Esc` discards its draft. Invalid or out-of-range text shows inline beneath that field and writes nothing. Success shows “Saved”; failure keeps the last accepted value and reports that the save failed. When the profile disallows writes, the inputs are disabled and a read-only note is shown.
+The same four fields are available in a settings card under **Plugins → Model request retry → Settings**. The controls are DSH's shared UI primitives resolved at runtime from the page's baseline module table: `Input` for the four numeric fields, and `FailureNotice` and `Button` for the in-conversation failure row. The card keeps the compact layout — the **Retry settings** heading and intro, four label-left / right-aligned 118px input rows, and the “Changes save automatically and apply immediately. No restart is needed.” footer. Only a small scoped stylesheet (`dsh-mrr-*` layout and state helpers expressed with DSH tokens) complements what the primitives do not cover, such as the row layout, right-aligned tabular numbers, and the invalid and disabled states. Typography follows the unified user-plugin settings style: a 16/600/24 heading, 13/20 secondary intro, 14/22 primary labels, and 12/18 tertiary footer and status copy (error states keep the DSW error token). Each field saves itself through DSH `configForms` on blur or `Enter`; `Esc` discards its draft. Invalid or out-of-range text (including an empty draft) stays visible with inline feedback and writes nothing. Success shows “Saved”; a refused or failed write keeps the last accepted value in effect, leaves the draft for correction, and reports “Save failed”. When the profile disallows writes, the native inputs are disabled and a read-only note is shown.
 
 There is no provider filter. Any model route that reaches the agent loop's terminal failure boundary gets the row.
 

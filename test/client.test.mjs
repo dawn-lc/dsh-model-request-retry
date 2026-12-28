@@ -286,7 +286,6 @@ const renderPlugin = loadClient(renderReact)
 const rendered = mountClient(renderPlugin)
 const translate = (key) => rendered.dictionaries.en[key]
 const Row = rendered.slot.component
-const ConfigPanel = rendered.slots['plugins.bundle.config'].component
 
 function renderRow({
   visibility = 'visible',
@@ -336,34 +335,44 @@ function textOf(node) {
   return parts.join('')
 }
 
+const { primitivesStub } = await import('./support/client-harness.mjs')
+
 // Hidden and not-yet-revealed rows render nothing.
 assert.equal(renderRow({ visibility: 'hidden' }), null)
 assert.equal(renderRow({ states: [false, null, null] }), null)
 
-// A visible failure renders the title, message, code, and both actions.
+// A visible failure is a DSH FailureNotice with the retry action, followed by
+// a shared outline Button for Dismiss. The plugin renders no markup of its own
+// beyond plain semantic containers.
+const noticeOf = (tree) => collect(tree, node => node.type === primitivesStub.FailureNotice)
+const buttonsOf = (tree) => collect(tree, node => node.type === primitivesStub.Button)
 const row = renderRow()
-const buttons = collect(row, (node) => node.type === 'button')
-assert.equal(buttons.length, 2)
-assert.equal(textOf(buttons[0]), 'Retry')
-assert.equal(textOf(buttons[1]), 'Dismiss')
-assert.match(textOf(row), /Model request failed/)
-assert.match(textOf(row), /HTTP 502/)
-assert.match(textOf(row), /SERVER/)
-const rowDiv = collect(row, (node) => node.type === 'div' && node.props.className === 'dsh-mrr-row')
-assert.equal(rowDiv.length, 1)
-assert.equal(rowDiv[0].props.role, 'group')
-assert.equal(rowDiv[0].props['aria-label'], 'Model request failed')
+assert.equal(row.type, 'div')
+assert.equal(row.props.role, 'group')
+assert.equal(row.props['aria-label'], 'Model request failed')
+assert.equal(row.props['data-model-request-retry'], 7)
+const notices = noticeOf(row)
+assert.equal(notices.length, 1)
+assert.match(notices[0].props.message, /Model request failed/)
+assert.match(notices[0].props.message, /HTTP 502/)
+assert.match(notices[0].props.message, /SERVER/)
+assert.equal(notices[0].props.retryLabel, 'Retry')
+assert.equal(notices[0].props.retryDisabled, false)
+assert.equal(notices[0].props.retryBusy, false)
+const dismissNodes = buttonsOf(row)
+assert.equal(dismissNodes.length, 1)
+assert.equal(textOf(dismissNodes[0]), 'Dismiss')
 
 // An AUTH failure never displays the raw provider message.
 const authRow = renderRow({ failure: { message: 'sk-secret-credential', code: 'AUTH' } })
-const authText = textOf(authRow)
-assert.ok(!authText.includes('sk-secret-credential'), 'AUTH message never renders')
-assert.match(authText, /rejected the credentials/)
-assert.match(authText, /AUTH/)
+const authNotice = noticeOf(authRow)[0].props.message
+assert.ok(!authNotice.includes('sk-secret-credential'), 'AUTH message never renders')
+assert.match(authNotice, /rejected the credentials/)
+assert.match(authNotice, /AUTH/)
 
 // An empty non-AUTH message falls back to the generic explanation.
 const emptyRow = renderRow({ failure: { message: '', code: 'SERVER' } })
-assert.match(textOf(emptyRow), /did not complete/)
+assert.match(noticeOf(emptyRow)[0].props.message, /did not complete/)
 
 // Retry dispatches the host command and hides the row after success.
 const retryCalls = []
@@ -371,8 +380,7 @@ const retryRow = renderRow({ retry: async (action) => {
   retryCalls.push(action)
   return { ok: true, value: { result: { kind: 'success' } } }
 } })
-const retryButtons = collect(retryRow, (node) => node.type === 'button')
-retryButtons[0].props.onClick()
+noticeOf(retryRow)[0].props.onRetry()
 await Promise.resolve()
 await Promise.resolve()
 assert.deepEqual(retryCalls, ['retry'])
@@ -385,16 +393,28 @@ const dismissRow = renderRow({ retry: async (action) => {
   dismissCalls.push(action)
   return { ok: true, value: { result: { kind: 'success' } } }
 } })
-const dismissButtons = collect(dismissRow, (node) => node.type === 'button')
-dismissButtons[1].props.onClick()
+buttonsOf(dismissRow)[0].props.onClick()
 await Promise.resolve()
 await Promise.resolve()
 assert.deepEqual(dismissCalls, ['cancel'])
 
+// While a cancel crosses the wire the dismiss control gives way to a status
+// line, and the notice's retry action is locked.
+const stoppingRow = renderRow({ states: [true, 'cancel', null, false] })
+assert.equal(buttonsOf(stoppingRow).length, 0)
+assert.equal(noticeOf(stoppingRow)[0].props.retryDisabled, true)
+assert.ok(textOf(stoppingRow).includes('Stopping'))
+
+// While Retry is pending the notice reports the busy state for its button.
+const retryingRow = renderRow({ states: [true, 'retry', null, false] })
+assert.equal(noticeOf(retryingRow)[0].props.retryBusy, true)
+assert.equal(noticeOf(retryingRow)[0].props.retryLabel, 'Retrying…')
+assert.equal(buttonsOf(retryingRow).length, 0)
+
 // A post-turn row explains that Retry starts a new turn; Dismiss is local and
 // does not call the Host.
 const postTurnRow = renderRow({ mode: 'turn', failure: { message: '400 inappropriate content', code: 'INVALID_REQUEST' } })
-assert.match(textOf(postTurnRow), /turn has ended/)
+assert.match(noticeOf(postTurnRow)[0].props.message, /turn has ended/)
 const postTurnDismissCalls = []
 const postTurnDismissRow = renderRow({
   mode: 'turn',
@@ -403,8 +423,7 @@ const postTurnDismissRow = renderRow({
     return { ok: true, value: { result: { kind: 'success' } } }
   },
 })
-const postTurnDismissButtons = collect(postTurnDismissRow, (node) => node.type === 'button')
-postTurnDismissButtons[1].props.onClick()
+buttonsOf(postTurnDismissRow)[0].props.onClick()
 await Promise.resolve()
 await Promise.resolve()
 assert.deepEqual(postTurnDismissCalls, [])
@@ -420,8 +439,7 @@ const postTurnRetryRow = renderRow({
     return { ok: true, value: { result: { kind: 'success' } } }
   },
 })
-const postTurnRetryButtons = collect(postTurnRetryRow, (node) => node.type === 'button')
-postTurnRetryButtons[0].props.onClick()
+noticeOf(postTurnRetryRow)[0].props.onRetry()
 await Promise.resolve()
 await Promise.resolve()
 assert.deepEqual(postTurnRetryCalls, ['retry'])
@@ -432,16 +450,14 @@ const noAgentRow = renderRow({
   mode: 'turn',
   retry: async () => ({ ok: true, value: { result: { kind: 'error', text: NO_LIVE_AGENT_TEXT } } }),
 })
-const noAgentButtons = collect(noAgentRow, (node) => node.type === 'button')
-noAgentButtons[0].props.onClick()
+noticeOf(noAgentRow)[0].props.onRetry()
 await Promise.resolve()
 await Promise.resolve()
 assert.match(hookState.values[2], /no longer live/)
 
 // A pending waiter that is already gone maps to the localized explanation.
 const refusedRow = renderRow({ retry: async () => ({ ok: true, value: { result: { kind: 'error', text: NO_WAITING_TEXT } } }) })
-const refusedButtons = collect(refusedRow, (node) => node.type === 'button')
-refusedButtons[0].props.onClick()
+noticeOf(refusedRow)[0].props.onRetry()
 await Promise.resolve()
 await Promise.resolve()
 assert.equal(hookState.values[1], null)
@@ -453,8 +469,7 @@ const remoteFailureRow = renderRow({ retry: async () => ({
   ok: false,
   error: { code: 'session/agent-busy', message: 'session "x" is owned by subagent routing' },
 }) })
-const remoteFailureButtons = collect(remoteFailureRow, (node) => node.type === 'button')
-remoteFailureButtons[0].props.onClick()
+noticeOf(remoteFailureRow)[0].props.onRetry()
 await Promise.resolve()
 await Promise.resolve()
 assert.match(hookState.values[2], /session\/agent-busy/)
@@ -462,92 +477,397 @@ assert.match(hookState.values[2], /owned by subagent routing/)
 
 // A command error keeps its own text.
 const commandErrorRow = renderRow({ retry: async () => ({ ok: true, value: { result: { kind: 'error', text: 'something broke' } } }) })
-const commandErrorButtons = collect(commandErrorRow, (node) => node.type === 'button')
-commandErrorButtons[0].props.onClick()
+noticeOf(commandErrorRow)[0].props.onRetry()
 await Promise.resolve()
 await Promise.resolve()
 assert.match(hookState.values[2], /something broke/)
 
-// The configuration card is registered in the bundle configuration slot. Each
-// numeric field saves itself on blur through ConfigForms.set, with no separate
-// Save button or batch draft.
-hookState.index = 0
-hookState.values = []
-const settingsPanel = ConfigPanel({ configForm: rendered.configForm, t: translate })
-let settingsInputs = collect(settingsPanel, (node) => node.type === 'input')
-assert.equal(settingsInputs.length, 4)
-assert.match(textOf(settingsPanel), /Retry settings/)
-assert.match(textOf(settingsPanel), /Automatic retries/)
-assert.match(textOf(settingsPanel), /Changes save automatically/)
-assert.equal(collect(settingsPanel, (node) => node.type === 'button').length, 0)
-assert.ok(settingsInputs.every((input) => input.props.type === 'text' && input.props.inputMode === 'numeric'))
-assert.equal(settingsInputs[1].props.value, '3')
+// The rendered error text travels through the notice once a failure lands.
+const failedRow = renderRow({ states: [true, null, 'Retry failed: something broke', false] })
+assert.match(noticeOf(failedRow)[0].props.message, /Retry failed: something broke/)
 
-settingsInputs[1].props.onFocus()
-settingsInputs[1].props.onChange({ target: { value: '5' } })
-hookState.index = 0
-const settingsPanelEdited = ConfigPanel({ configForm: rendered.configForm, t: translate })
-settingsInputs = collect(settingsPanelEdited, (node) => node.type === 'input')
-assert.equal(settingsInputs[1].props.value, '5')
-const savingSettings = settingsInputs[1].props.onBlur()
-hookState.index = 0
-const settingsPanelSaving = ConfigPanel({ configForm: rendered.configForm, t: translate })
-assert.match(textOf(settingsPanelSaving), /Saving/)
-assert.ok(collect(settingsPanelSaving, (node) => node.type === 'input').every((input) => input.props.disabled === true))
-await savingSettings
-await new Promise((resolve) => setTimeout(resolve, 0))
-assert.equal(rendered.formMutations.length, 1)
-assert.equal(rendered.formMutations[0].ops.length, 1)
-assert.equal(rendered.formMutations[0].ops[0].path[0], 'autoRetryMax')
-assert.equal(rendered.formMutations[0].ops[0].value, 5)
-hookState.index = 0
-const settingsPanelSaved = ConfigPanel({ configForm: rendered.configForm, t: translate })
-assert.match(textOf(settingsPanelSaved), /Saved/)
-settingsInputs = collect(settingsPanelSaved, (node) => node.type === 'input')
-assert.equal(settingsInputs[1].props.value, '5')
-assert.equal(settingsInputs[1].props.disabled, false)
+// --- Settings card: native Input controls, compact auto-saving layout -------
+const ConfigPanel = rendered.slots['plugins.bundle.config'].component
+assert.equal(typeof ConfigPanel, 'function')
 
-// An out-of-range draft stays visible with inline feedback and performs no
-// write. Escape discards it and restores the accepted value.
-settingsInputs[1].props.onFocus()
-settingsInputs[1].props.onChange({ target: { value: '999' } })
-hookState.index = 0
-const invalidPanel = ConfigPanel({ configForm: rendered.configForm, t: translate })
-const invalidInput = collect(invalidPanel, (node) => node.type === 'input')[1]
+// Each test mounts a fresh card against its own observable config form, so
+// drafts, invalid flags, and notices never leak between cases.
+const inputsOf = (tree) => collect(tree, (node) => node.type === primitivesStub.Input)
+const labelsOf = (tree) => collect(tree, (node) => node.type === 'label')
+const styleNodesOf = (tree) => collect(tree, (node) => node.type === 'style')
+const footOf = (tree) => collect(tree, (node) => node.props.className === 'dsh-mrr-settings-foot')[0]
+const inputOf = (tree, key) => inputsOf(tree).find((node) => node.props['data-model-request-retry-setting'] === key)
+const errorOf = (tree, key) => collect(tree, (node) => node.props.id === 'dsh-mrr-setting-' + key + '-error')[0]
+
+function mountSettings(snapshotOverrides = {}, t = translate) {
+  let snapshot = {
+    status: 'ready',
+    value: { timeoutMs: 0, autoRetryMax: 3, autoRetryInitialDelayMs: 1_000, autoRetryMaxDelayMs: 8_000 },
+    base: undefined,
+    user: undefined,
+    revision: 1,
+    writable: true,
+    ...snapshotOverrides,
+  }
+  const state = { mutations: [], refuse: false, throwError: null }
+  const form = {
+    getSnapshot: () => snapshot,
+    subscribe: () => () => {},
+    async set(field, value) {
+      state.mutations.push({ op: 'set', path: [field], value })
+      if (state.throwError !== null) throw state.throwError
+      if (state.refuse) return false
+      snapshot = { ...snapshot, value: { ...snapshot.value, [field]: value } }
+      return true
+    },
+  }
+  hookState.index = 0
+  hookState.values = []
+  const render = () => {
+    hookState.index = 0
+    return ConfigPanel({ configForm: form, t })
+  }
+  return { form, state, render, getSnapshot: () => snapshot }
+}
+
+async function flush() {
+  await Promise.resolve()
+  await Promise.resolve()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+// The ready card is the compact pre-migration layout: heading and intro, four
+// label-left / input-right rows, and the auto-save footer. The four controls
+// are DSH's shared Input primitive, with no plugin-owned buttons or form chrome.
+const card = mountSettings()
+const ready = card.render()
+const inputs = inputsOf(ready)
+assert.equal(inputs.length, 4)
+assert.deepEqual(inputs.map((node) => node.props['data-model-request-retry-setting']), [
+  'timeoutMs', 'autoRetryMax', 'autoRetryInitialDelayMs', 'autoRetryMaxDelayMs',
+])
+assert.deepEqual(inputs.map((node) => node.props.id), [
+  'dsh-mrr-setting-timeoutMs', 'dsh-mrr-setting-autoRetryMax',
+  'dsh-mrr-setting-autoRetryInitialDelayMs', 'dsh-mrr-setting-autoRetryMaxDelayMs',
+])
+assert.deepEqual(inputs.map((node) => node.props.value), ['0', '3', '1000', '8000'])
+assert.deepEqual(inputs.map((node) => node.props.min), [0, 0, 0, 0])
+assert.deepEqual(inputs.map((node) => node.props.max), [3_600_000, 10, 600_000, 600_000])
+assert.deepEqual(inputs.map((node) => node.props.step), [1_000, 1, 100, 100])
+for (const input of inputs) {
+  assert.equal(input.props.type, 'text')
+  assert.equal(input.props.inputMode, 'numeric')
+  assert.equal(input.props.autoComplete, 'off')
+  assert.equal(input.props.spellCheck, false)
+  assert.equal(input.props.disabled, false)
+  assert.equal(input.props['aria-invalid'], undefined)
+  assert.equal(input.props['aria-describedby'], undefined)
+  assert.equal(input.props.style, undefined)
+  const classes = input.props.className.split(' ')
+  assert.ok(classes.includes('dsh-mrr-input'))
+  assert.ok(!classes.includes('dsh-mrr-input-invalid'))
+  assert.ok(!classes.includes('dsh-mrr-input-disabled'))
+}
+const labels = labelsOf(ready)
+assert.deepEqual(labels.map((node) => textOf(node)), [
+  'Wait for the user (ms)', 'Automatic retries', 'First delay (ms)', 'Max delay (ms)',
+])
+assert.deepEqual(labels.map((node) => node.props.htmlFor), inputs.map((node) => node.props.id))
+for (let index = 0; index < labels.length; index += 1) {
+  assert.equal(labels[index].props.className, 'dsh-mrr-label')
+  assert.equal(labels[index].props.id, inputs[index].props.id + '-label')
+}
+const readyText = textOf(ready)
+assert.match(readyText, /Retry settings/)
+assert.match(readyText, /Automatic retries run after built-in policies/)
+assert.match(readyText, /Changes save automatically and apply immediately/)
+assert.doesNotMatch(readyText, /Overridden|Reset to default|Discard|\bSave\b/)
+assert.equal(collect(ready, (node) => node.type === 'button').length, 0)
+assert.equal(collect(ready, (node) => node.type === 'form').length, 0)
+const readyStyles = styleNodesOf(ready)
+assert.equal(readyStyles.length, 1)
+assert.ok(readyStyles[0].children.includes('.dsh-mrr-input{box-sizing:border-box;flex:none;width:118px}'))
+assert.ok(readyStyles[0].children.includes('.dsh-mrr-input input{text-align:right;font-variant-numeric:tabular-nums}'))
+for (const node of collect(ready, () => true)) assert.equal(node.props.style, undefined, 'no inline style object')
+const readyFoot = footOf(ready)
+assert.equal(readyFoot.props.role, 'status')
+assert.equal(readyFoot.props['aria-live'], 'polite')
+assert.equal(readyFoot.props['data-kind'], undefined)
+assert.match(textOf(readyFoot), /Changes save automatically/)
+
+// Missing snapshot values fall back to the schema defaults; explicit zeros are
+// preserved rather than treated as absent.
+assert.deepEqual(inputsOf(mountSettings({ value: {} }).render()).map((node) => node.props.value), ['0', '3', '1000', '8000'])
+assert.deepEqual(
+  inputsOf(mountSettings({ value: { timeoutMs: 0, autoRetryMax: 0, autoRetryInitialDelayMs: 0, autoRetryMaxDelayMs: 0 } }).render())
+    .map((node) => node.props.value),
+  ['0', '0', '0', '0'],
+)
+
+// Loading and unavailable namespaces keep the heading and show a status line
+// instead of controls.
+const loadingTree = mountSettings({ status: 'loading', value: undefined }).render()
+assert.equal(inputsOf(loadingTree).length, 0)
+assert.match(textOf(loadingTree), /Retry settings/)
+assert.match(textOf(loadingTree), /Loading…/)
+assert.equal(collect(loadingTree, (node) => node.type === 'p' && node.props.role === 'status').length, 1)
+assert.match(textOf(mountSettings({ status: 'unavailable', value: undefined }).render()), /Configuration form unavailable/)
+assert.match(textOf(mountSettings({ value: null }).render()), /Configuration form unavailable/)
+
+// A read-only document disables every native input, marks the wrapper state,
+// and never writes even if a change and blur are dispatched.
+const readOnly = mountSettings({ writable: false })
+const readOnlyTree = readOnly.render()
+assert.ok(inputsOf(readOnlyTree).every((node) => node.props.disabled === true))
+assert.ok(inputsOf(readOnlyTree).every((node) => node.props.className.split(' ').includes('dsh-mrr-input-disabled')))
+assert.match(textOf(readOnlyTree), /Read-only in this profile/)
+inputOf(readOnlyTree, 'timeoutMs').props.onChange({ target: { value: '120000' } })
+const readOnlyEdited = readOnly.render()
+inputOf(readOnlyEdited, 'timeoutMs').props.onBlur()
+await flush()
+assert.equal(readOnly.state.mutations.length, 0)
+assert.match(textOf(readOnly.render()), /Read-only in this profile/)
+
+// Blur saves the draft through configForms.set. While the write crosses the
+// wire every input is disabled and the footer reports Saving…; acceptance
+// shows Saved and re-seeds the control from the accepted value.
+const autosave = mountSettings()
+let autosaveTree = autosave.render()
+inputOf(autosaveTree, 'autoRetryMax').props.onFocus()
+inputOf(autosaveTree, 'autoRetryMax').props.onChange({ target: { value: '5' } })
+autosaveTree = autosave.render()
+assert.equal(inputOf(autosaveTree, 'autoRetryMax').props.value, '5')
+assert.match(textOf(footOf(autosaveTree)), /Changes save automatically/)
+inputOf(autosaveTree, 'autoRetryMax').props.onBlur()
+const savingTree = autosave.render()
+assert.equal(autosave.state.mutations.length, 1)
+assert.deepEqual(autosave.state.mutations[0], { op: 'set', path: ['autoRetryMax'], value: 5 })
+assert.match(textOf(footOf(savingTree)), /Saving…/)
+assert.equal(footOf(savingTree).props['data-kind'], undefined)
+assert.ok(inputsOf(savingTree).every((node) => node.props.disabled === true))
+assert.ok(inputsOf(savingTree).every((node) => node.props.className.split(' ').includes('dsh-mrr-input-disabled')))
+await flush()
+const savedTree = autosave.render()
+assert.equal(textOf(footOf(savedTree)), 'Saved')
+assert.equal(footOf(savedTree).props['data-kind'], 'ok')
+assert.equal(footOf(savedTree).props.role, 'status')
+assert.equal(inputOf(savedTree, 'autoRetryMax').props.value, '5')
+assert.equal(inputOf(savedTree, 'autoRetryMax').props.disabled, false)
+assert.ok(!inputOf(savedTree, 'autoRetryMax').props.className.includes('disabled'))
+assert.equal(autosave.state.mutations.length, 1)
+
+// A later field saves independently and clears the previous Saved notice.
+inputOf(savedTree, 'autoRetryInitialDelayMs').props.onChange({ target: { value: '2000' } })
+const nextTree = autosave.render()
+assert.match(textOf(footOf(nextTree)), /Changes save automatically/)
+inputOf(nextTree, 'autoRetryInitialDelayMs').props.onBlur()
+const nextSaving = autosave.render()
+assert.match(textOf(footOf(nextSaving)), /Saving…/)
+assert.equal(inputOf(nextSaving, 'autoRetryMax').props.value, '5')
+await flush()
+const nextSaved = autosave.render()
+assert.equal(inputOf(nextSaved, 'autoRetryInitialDelayMs').props.value, '2000')
+assert.equal(inputOf(nextSaved, 'autoRetryMax').props.value, '5')
+assert.equal(autosave.state.mutations.length, 2)
+assert.equal(textOf(footOf(nextSaved)), 'Saved')
+
+// Blurring an unchanged draft performs no write and restores the stored text.
+const unchanged = mountSettings()
+let unchangedTree = unchanged.render()
+inputOf(unchangedTree, 'autoRetryMax').props.onChange({ target: { value: ' 3 ' } })
+unchangedTree = unchanged.render()
+assert.equal(inputOf(unchangedTree, 'autoRetryMax').props.value, ' 3 ')
+inputOf(unchangedTree, 'autoRetryMax').props.onBlur()
+await flush()
+unchangedTree = unchanged.render()
+assert.equal(unchanged.state.mutations.length, 0)
+assert.equal(inputOf(unchangedTree, 'autoRetryMax').props.value, '3')
+assert.match(textOf(footOf(unchangedTree)), /Changes save automatically/)
+
+// An out-of-range draft stays visible with inline feedback, marks the native
+// wrapper invalid, and performs no write. Focus clears the error; Escape
+// discards the draft and restores the accepted value.
+const invalidCase = mountSettings()
+let invalidTree = invalidCase.render()
+inputOf(invalidTree, 'autoRetryMax').props.onChange({ target: { value: '999' } })
+invalidTree = invalidCase.render()
+inputOf(invalidTree, 'autoRetryMax').props.onBlur()
+invalidTree = invalidCase.render()
+assert.equal(invalidCase.state.mutations.length, 0)
+let invalidInput = inputOf(invalidTree, 'autoRetryMax')
 assert.equal(invalidInput.props.value, '999')
-await invalidInput.props.onBlur()
-assert.equal(rendered.formMutations.length, 1)
-hookState.index = 0
-const invalidNotice = ConfigPanel({ configForm: rendered.configForm, t: translate })
-assert.match(textOf(invalidNotice), /Enter a valid value/)
-assert.ok(JSON.stringify(invalidNotice).includes('"role":"alert"'))
-const invalidAgain = collect(invalidNotice, (node) => node.type === 'input')[1]
-assert.equal(invalidAgain.props.value, '999')
-assert.equal(invalidAgain.props['aria-invalid'], true)
-invalidAgain.props.onKeyDown({ key: 'Escape', preventDefault() {} })
-hookState.index = 0
-const escaped = ConfigPanel({ configForm: rendered.configForm, t: translate })
-assert.equal(collect(escaped, (node) => node.type === 'input')[1].props.value, '5')
-assert.doesNotMatch(textOf(escaped), /Enter a valid value/)
+assert.equal(invalidInput.props['aria-invalid'], true)
+assert.ok(invalidInput.props.className.split(' ').includes('dsh-mrr-input-invalid'))
+const errorNode = errorOf(invalidTree, 'autoRetryMax')
+assert.ok(errorNode)
+assert.equal(errorNode.type, 'p')
+assert.equal(errorNode.props.className, 'dsh-mrr-field-error')
+assert.equal(errorNode.props.role, 'alert')
+assert.equal(errorNode.props.id, 'dsh-mrr-setting-autoRetryMax-error')
+assert.equal(invalidInput.props['aria-describedby'], 'dsh-mrr-setting-autoRetryMax-error')
+assert.equal(textOf(errorNode), 'Enter a valid value')
+assert.match(textOf(footOf(invalidTree)), /Changes save automatically/)
+invalidInput.props.onFocus()
+invalidTree = invalidCase.render()
+invalidInput = inputOf(invalidTree, 'autoRetryMax')
+assert.equal(invalidInput.props['aria-invalid'], undefined)
+assert.ok(!invalidInput.props.className.split(' ').includes('dsh-mrr-input-invalid'))
+assert.equal(errorOf(invalidTree, 'autoRetryMax'), undefined)
+assert.equal(invalidInput.props.value, '999')
+invalidInput.props.onBlur()
+invalidTree = invalidCase.render()
+const escapeInput = inputOf(invalidTree, 'autoRetryMax')
+assert.equal(escapeInput.props['aria-invalid'], true)
+let escapePrevented = false
+escapeInput.props.onKeyDown({ key: 'Escape', preventDefault() { escapePrevented = true } })
+assert.equal(escapePrevented, true)
+invalidTree = invalidCase.render()
+assert.equal(inputOf(invalidTree, 'autoRetryMax').props.value, '3')
+assert.equal(inputOf(invalidTree, 'autoRetryMax').props['aria-invalid'], undefined)
+assert.equal(errorOf(invalidTree, 'autoRetryMax'), undefined)
+assert.equal(invalidCase.state.mutations.length, 0)
 
-// A refused write keeps the last accepted value in effect and reports failure.
-rendered.formRefuse = true
-hookState.index = 0
-let failurePanel = ConfigPanel({ configForm: rendered.configForm, t: translate })
-let failureInputs = collect(failurePanel, (node) => node.type === 'input')
-failureInputs[0].props.onChange({ target: { value: '120000' } })
-hookState.index = 0
-failurePanel = ConfigPanel({ configForm: rendered.configForm, t: translate })
-failureInputs = collect(failurePanel, (node) => node.type === 'input')
-await failureInputs[0].props.onBlur()
-await new Promise((resolve) => setTimeout(resolve, 0))
-hookState.index = 0
-const failureTree = ConfigPanel({ configForm: rendered.configForm, t: translate })
-assert.match(textOf(failureTree), /Save failed/)
-assert.ok(JSON.stringify(failureTree).includes('"data-kind":"error"'))
-assert.equal(rendered.configForm.getSnapshot().value.timeoutMs, 0)
-assert.equal(collect(failureTree, (node) => node.type === 'input')[0].props.value, '120000')
-delete rendered.formRefuse
+// Enter asks the native input to blur (the browser then fires onBlur and the
+// save runs); read-only cards ignore Enter.
+const enterCase = mountSettings()
+let enterTree = enterCase.render()
+inputOf(enterTree, 'autoRetryMax').props.onChange({ target: { value: '7' } })
+enterTree = enterCase.render()
+let enterPrevented = false
+const enterBlurCalls = []
+inputOf(enterTree, 'autoRetryMax').props.onKeyDown({
+  key: 'Enter',
+  preventDefault() { enterPrevented = true },
+  currentTarget: { blur() { enterBlurCalls.push('blur') } },
+})
+assert.equal(enterPrevented, true)
+assert.deepEqual(enterBlurCalls, ['blur'])
+inputOf(enterCase.render(), 'autoRetryMax').props.onBlur()
+await flush()
+enterTree = enterCase.render()
+assert.equal(enterCase.state.mutations.length, 1)
+assert.equal(inputOf(enterTree, 'autoRetryMax').props.value, '7')
+const readOnlyEnter = mountSettings({ writable: false })
+const readOnlyEnterTree = readOnlyEnter.render()
+let readOnlyPrevented = false
+const readOnlyBlurCalls = []
+inputOf(readOnlyEnterTree, 'autoRetryMax').props.onKeyDown({
+  key: 'Enter',
+  preventDefault() { readOnlyPrevented = true },
+  currentTarget: { blur() { readOnlyBlurCalls.push('blur') } },
+})
+assert.equal(readOnlyPrevented, false)
+assert.deepEqual(readOnlyBlurCalls, [])
+
+// Schema bounds: each field accepts only integers in [0, max]. An empty or
+// whitespace draft is invalid and writes nothing; accepted boundaries persist.
+const validationCases = [
+  ['timeoutMs', '3600000', true, 3_600_000],
+  ['timeoutMs', '3600001', false],
+  ['timeoutMs', '-1', false],
+  ['timeoutMs', '1.5', false],
+  ['timeoutMs', 'abc', false],
+  ['timeoutMs', '', false],
+  ['timeoutMs', '   ', false],
+  ['autoRetryMax', '0', true, 0],
+  ['autoRetryMax', '10', true, 10],
+  ['autoRetryMax', '11', false],
+  ['autoRetryInitialDelayMs', '600000', true, 600_000],
+  ['autoRetryInitialDelayMs', '600001', false],
+  ['autoRetryMaxDelayMs', '0', true, 0],
+  ['autoRetryMaxDelayMs', '600001', false],
+]
+for (const [field, text, accepted, applied] of validationCases) {
+  const validation = mountSettings()
+  let validationTree = validation.render()
+  inputOf(validationTree, field).props.onChange({ target: { value: text } })
+  validationTree = validation.render()
+  inputOf(validationTree, field).props.onBlur()
+  validationTree = validation.render()
+  await flush()
+  validationTree = validation.render()
+  if (accepted) {
+    assert.equal(validation.state.mutations.length, 1, field + ' accepts ' + JSON.stringify(text))
+    assert.deepEqual(validation.state.mutations[0], { op: 'set', path: [field], value: applied })
+    assert.equal(inputOf(validationTree, field).props.value, String(applied))
+    assert.equal(inputOf(validationTree, field).props['aria-invalid'], undefined)
+    assert.equal(errorOf(validationTree, field), undefined)
+    assert.equal(textOf(footOf(validationTree)), 'Saved')
+  } else {
+    assert.equal(validation.state.mutations.length, 0, field + ' rejects ' + JSON.stringify(text))
+    assert.equal(inputOf(validationTree, field).props.value, text)
+    assert.equal(inputOf(validationTree, field).props['aria-invalid'], true)
+    assert.ok(inputOf(validationTree, field).props.className.split(' ').includes('dsh-mrr-input-invalid'))
+    assert.equal(errorOf(validationTree, field).props.role, 'alert')
+    assert.match(textOf(footOf(validationTree)), /Changes save automatically/)
+  }
+}
+
+// A refused write keeps the last accepted value in effect, leaves the draft
+// visible, and reports Save failed as an alert. Editing clears the notice and
+// the next blur retries the write.
+const refused = mountSettings()
+refused.state.refuse = true
+let refusedTree = refused.render()
+inputOf(refusedTree, 'timeoutMs').props.onChange({ target: { value: '120000' } })
+refusedTree = refused.render()
+inputOf(refusedTree, 'timeoutMs').props.onBlur()
+await flush()
+refusedTree = refused.render()
+assert.equal(refused.state.mutations.length, 1)
+assert.equal(refused.getSnapshot().value.timeoutMs, 0)
+assert.equal(inputOf(refusedTree, 'timeoutMs').props.value, '120000')
+assert.equal(footOf(refusedTree).props['data-kind'], 'error')
+assert.equal(footOf(refusedTree).props.role, 'alert')
+assert.match(textOf(footOf(refusedTree)), /Save failed/)
+assert.ok(inputsOf(refusedTree).every((node) => node.props.disabled === false))
+refused.state.refuse = false
+inputOf(refusedTree, 'timeoutMs').props.onChange({ target: { value: '150000' } })
+refusedTree = refused.render()
+assert.equal(footOf(refusedTree).props['data-kind'], undefined)
+assert.equal(footOf(refusedTree).props.role, 'status')
+assert.match(textOf(footOf(refusedTree)), /Changes save automatically/)
+inputOf(refusedTree, 'timeoutMs').props.onBlur()
+await flush()
+refusedTree = refused.render()
+assert.equal(refused.state.mutations.length, 2)
+assert.equal(refused.getSnapshot().value.timeoutMs, 150_000)
+assert.equal(inputOf(refusedTree, 'timeoutMs').props.value, '150000')
+assert.equal(footOf(refusedTree).props['data-kind'], 'ok')
+assert.equal(textOf(footOf(refusedTree)), 'Saved')
+
+// A write that rejects (transport error) is reported the same way.
+const offline = mountSettings()
+offline.state.throwError = new Error('offline')
+let offlineTree = offline.render()
+inputOf(offlineTree, 'autoRetryMax').props.onChange({ target: { value: '4' } })
+offlineTree = offline.render()
+inputOf(offlineTree, 'autoRetryMax').props.onBlur()
+await flush()
+offlineTree = offline.render()
+assert.equal(footOf(offlineTree).props['data-kind'], 'error')
+assert.match(textOf(footOf(offlineTree)), /Save failed/)
+assert.equal(inputOf(offlineTree, 'autoRetryMax').props.value, '4')
+assert.equal(offline.getSnapshot().value.autoRetryMax, 3)
+
+// The settings card uses the localized strings supplied by the slot's t().
+const zh = (key) => rendered.dictionaries.zh[key]
+const zhTree = mountSettings({}, zh).render()
+assert.match(textOf(zhTree), /重试设置/)
+assert.match(textOf(zhTree), /更改会自动保存并立即生效/)
+assert.equal(textOf(footOf(zhTree)), '更改会自动保存并立即生效，无需重启。')
+assert.equal(labelsOf(zhTree)[0].props.htmlFor, 'dsh-mrr-setting-timeoutMs')
+
+// The bundle resolves DSH primitives through the loader and renders no native
+// hand-drawn controls or inline style objects; its only style element is the
+// scoped layout sheet declared in CSS.
+const clientSource = (await import('node:fs')).readFileSync(new URL('../plugin/client.js', import.meta.url), 'utf8')
+assert.ok(clientSource.includes("require('@deepseek-ai/dsh-client-ui-primitives/client')"))
+assert.ok(clientSource.includes('Input'))
+assert.ok(!clientSource.includes('SettingsForm'))
+assert.ok(!clientSource.includes('SettingsValueField'))
+assert.ok(!/style\s*:\s*[{a-zA-Z]/.test(clientSource))
+assert.ok(!/h\(\s*['"](?:input|button|select|textarea|option|svg)['"]/.test(clientSource))
 
 console.log('client half: row rendering tests passed')
 

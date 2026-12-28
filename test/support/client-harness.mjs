@@ -7,13 +7,30 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 
 /**
+ * Stand-ins for DSH's shared UI primitives, resolved by the bundle through the
+ * page's module table. Components stay opaque React element types; tests
+ * inspect the element trees the plugin builds and the props it forwards.
+ */
+export function makePrimitivesStub() {
+  return {
+    Button: function Button() {},
+    FailureNotice: function FailureNotice() {},
+    Input: function Input() {},
+  }
+}
+
+export const primitivesStub = makePrimitivesStub()
+
+/**
  * Load the Client bundle with a minimal module-loader surface.
  * @param {object} [reactOverride] - fake React surface for render tests.
+ * @param {object} [primitivesOverride] - primitives surface resolved from the module table.
  * @returns the plugin object the bundle publishes.
  */
-export function loadClient(reactOverride) {
+export function loadClient(reactOverride, primitivesOverride) {
   const source = fs.readFileSync(new URL('../../plugin/client.js', import.meta.url), 'utf8')
   const captured = {}
+  const primitives = primitivesOverride ?? primitivesStub
   const react = reactOverride ?? {
     Fragment: 'Fragment',
     createElement: (type, props, ...children) => {
@@ -31,8 +48,10 @@ export function loadClient(reactOverride) {
       __ModuleLoader__: {
         load({ id, factory }) {
           captured.id = id
+          captured.primitives = primitives
           captured.plugin = factory((name) => {
             if (name === 'react') return react
+            if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return primitives
             throw new Error(`unexpected module ${name}`)
           })
         },

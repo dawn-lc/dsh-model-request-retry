@@ -7,8 +7,8 @@
 | 字段 | 值 |
 |---|---|
 | 名称 | `dsh-model-request-retry` |
-| 版本 | `2.4.0` |
-| DSH | `^0.3.0-rc.4 \|\| ^0.4.0-alpha.1` |
+| 版本 | `3.0.0` |
+| DSH | `^0.4.0-rc.1` |
 | 分发方式 | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
 | 许可 | 原创部分为 [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可）；图标另含 ISC 与 MIT 部分 |
 
@@ -26,7 +26,7 @@ Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Def
 
 ## 设置卡片
 
-四个字段在 Host Config schema 中声明为 `.volatile()`，通过 DSH `configForms` 实时编辑。Client 用 `configForms.get('model-request-retry')` 取得表单，用 `configForms.whileServed()` 等待 namespace，再注册以 `dsh-model-request-retry` 为 key 的 `plugins.bundle.config` 卡片。卡片出现在 **Plugins** > **dsh-model-request-retry** > **Configuration** 页面：四个数字输入框、保存按钮和状态提示。缺少 `configForms` 服务时卡片直接不显示。
+四个字段在 Host Config schema 中声明为 `.volatile()`，通过 DSH `configForms` 实时编辑。Client 用 `configForms.get('model-request-retry')` 取得表单，用 `configForms.whileServed()` 等待 namespace，再注册以 `dsh-model-request-retry` 为 key 的 `plugins.bundle.config` 卡片。卡片出现在 **Plugins** > **dsh-model-request-retry** > **设置** 页面。控件是经由 baseline 模块表解析到的 DSH 共享界面原语——`require('@deepseek-ai/dsh-client-ui-primitives/client')` 提供四个数字输入使用的 `Input`（以及失败行使用的 `FailureNotice` 与 `Button`）——因此原生 32px 高度、圆角、边框、背景和焦点边框都来自 DSH 自己的 `Input` 样式。卡片恢复改造前的紧凑布局：**重试设置** 标题与说明、四行标签在左 / 右侧 118px 数字右对齐输入框，以及底部自动保存提示。一小段作用域样式（仅 `dsh-mrr-*` 类名、仅 DSW token）只负责布局和状态辅助：`Input` 外层 wrapper 固定为 118px，内部原生 input 数字右对齐并使用等宽数字，非法态将 wrapper 边框映射为 `--dsw-alias-state-error-primary`，禁用态映射为 0.5 透明度。排版遵循统一的用户插件设置页风格：容器 max-width 960px、上下 padding 4px；标题 16/600/24；导语 13/20 secondary；行标签 14/22 primary；两栏行 gap 24px、上下 padding 10px（≤520px 时 gap 14px）；页脚与状态文案 12/18 tertiary，错误态使用 `--dsw-alias-state-error-primary`。每个字段在失焦或按 `Enter` 时通过 `configForm.set` 自动保存，按 `Esc` 放弃草稿；不合法或超出范围的输入（包括空草稿）会就地提示且不写入任何内容；写入成功显示**已保存**，写入被拒绝或失败时保留上一个有效值、保留草稿供修正并提示**保存失败**。缺少 `configForms` 服务时卡片直接不显示。
 
 ## 配置
 
@@ -44,10 +44,11 @@ Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Def
 
 ## 兼容性
 
-- DSH `0.3.0-rc.4`–`0.3.x`，或 `0.4.0-alpha.1`–`0.4.x`。
+- DSH `0.4.0-rc.1` 或更高的 `0.4.x` 版本。
 - 可以作为 npm 包 `dsh-model-request-retry` 安装，也可以从本仓库的本地检出安装。
 - 使用运行中 DSH 自带的 Node.js。
 - Client 依赖：`dsh-api-remotes`、`dsh-api-session-controller`、`dsh-client-locale`、`dsh-client-ui-chat`、`dsh-client-ui-conversation`、`dsh-client-ui-plugin-manager`、`dsh-client-ui-settings`、`dsh-client-ui-slots`。
+- 共享 UI：`@deepseek-ai/dsh-client-ui-primitives` 是隐式 baseline external，通过 loader 的 `require` 解析（不是运行时依赖，也不打包副本）。这里使用的原语（`Input`、`FailureNotice`、`Button`）需要 DSH `0.4.0-rc.1` 或更高的 0.4 版本。
 - 不替换内置的 `model-retry` 和 `turn-error` 渲染器。
 
 ## 文件
@@ -75,7 +76,7 @@ npm test
 npm run check
 ```
 
-测试覆盖 protocol 辅助函数、自动重试分类与生命周期、Host 等待生命周期、Client Definition 与渲染、设置卡片、locale/清单契约，以及行样式使用的主题 token。没有测试依赖。
+测试覆盖 protocol 辅助函数、自动重试分类与生命周期、Host 等待生命周期、Client Definition 与渲染、设置卡片的原生 `Input` 组件树与自动保存行为（失焦与 Enter、Esc、范围校验、写入被拒绝、只读、加载与不可用状态）、locale/清单契约，以及样式契约：证明客户端 require 共享原语、不渲染自绘原生控件或内联样式，且只携带一段作用域 `dsh-mrr-*` 布局样式——类名与布局/状态属性均在白名单内、只使用 DSW token、无硬编码颜色、无控件皮肤、无伪类/伪元素选择器。没有测试依赖。
 
 ## 限制
 
