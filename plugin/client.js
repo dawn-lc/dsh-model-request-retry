@@ -60,6 +60,14 @@ window.__ModuleLoader__.load({
       '@media (max-width:520px){.dsh-mrr-row{gap:14px}}',
     ].join('')
 
+    /**
+     * The scoped sheet as a React style element. It must be rendered by every
+     * surface that uses these classes: the settings card does, and so must the
+     * conversation failure row — a conversation row never mounts the settings
+     * card, so a sheet emitted only there leaves the failure row unstyled.
+     */
+    const scopedStyle = (key) => h('style', { key, children: CSS })
+
     const en = {
       'message.title': 'Model request failed',
       'message.fallback': 'The model request did not complete. You can retry it manually.',
@@ -699,6 +707,10 @@ window.__ModuleLoader__.load({
         'data-model-request-retry': seq,
         className: 'dsh-mrr-failure',
       }, [
+        // The row owns its stylesheet: the settings card is not mounted while
+        // reading a conversation, so emitting CSS only there would leave the
+        // failure row without its layout rules.
+        scopedStyle('style'),
         h(FailureNotice, {
           key: 'notice',
           className: 'dsh-mrr-failure-notice',
@@ -750,7 +762,7 @@ window.__ModuleLoader__.load({
       const [busyField, setBusyField] = React.useState(null)
       const [notice, setNotice] = React.useState(null)
 
-      const style = h('style', { key: 'style', children: CSS })
+      const style = scopedStyle('style')
       const header = h('div', { key: 'head', className: 'dsh-mrr-settings-group' }, [
         h('h3', { key: 'title', className: 'dsh-mrr-settings-title', children: t('settings.title') }),
         h('p', { key: 'intro', className: 'dsh-mrr-settings-intro', children: t('settings.intro') }),

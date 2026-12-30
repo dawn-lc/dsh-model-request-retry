@@ -2,6 +2,12 @@
 
 Notable changes to `dsh-model-request-retry` are documented here.
 
+## [3.0.3] - 2026-12-30
+
+### Fixed
+
+- **The failure row now actually carries its stylesheet.** 3.0.1 and 3.0.2 added the row layout rules to the plugin's scoped CSS array, but that array was only rendered as a `<style>` element by the settings card (`ConfigPanel`). A conversation never mounts the settings card, so the failure row's `dsh-mrr-*` classes had no rules in the running app and “放弃” stayed a plain block below the notice. The row now renders the same scoped stylesheet itself through the shared `scopedStyle` helper, so the flex line and continued card surface take effect without opening the plugin settings: **重试** and **放弃** sit side by side on the right inside one card, vertically centred and 12px apart, with Dismiss 12px from the card edge. Retry/dismiss behaviour, busy states and message styling are unchanged.
+
 ## [3.0.2] - 2026-12-30
 
 ### Changed

@@ -344,7 +344,9 @@ assert.equal(renderRow({ states: [false, null, null] }), null)
 // A visible failure is a DSH FailureNotice with the retry action, followed by
 // a shared ghost Button for Dismiss. Both sit in one scoped flex row so the
 // Dismiss control stays on the right of the notice rather than falling below
-// the card as a stray block.
+// the card as a stray block. The row renders the scoped stylesheet itself:
+// 3.0.1/3.0.2 emitted it only from the settings card, which is not mounted
+// while reading a conversation, so the row classes had no rules in the app.
 const noticeOf = (tree) => collect(tree, node => node.type === primitivesStub.FailureNotice)
 const buttonsOf = (tree) => collect(tree, node => node.type === primitivesStub.Button)
 const statusOf = (tree) => collect(tree, node => node.props !== undefined && node.props.className === 'dsh-mrr-failure-status')
@@ -355,11 +357,16 @@ assert.equal(row.props.className, 'dsh-mrr-failure')
 assert.equal(row.props['aria-label'], 'Model request failed')
 assert.equal(row.props['data-model-request-retry'], 7)
 const rowKids = row.children.flat(Infinity)
-assert.equal(rowKids.length, 2, 'the notice and the trailing action slot are the only row children')
+assert.equal(rowKids.length, 3, 'the scoped style, the notice and the trailing action slot are the row children')
+assert.equal(rowKids[0].type, 'style', 'the conversation row carries its own scoped stylesheet')
+assert.equal(typeof rowKids[0].children, 'string')
+for (const rule of ['.dsh-mrr-failure{', '.dsh-mrr-failure-notice{', '.dsh-mrr-failure-dismiss{', '.dsh-mrr-settings{']) {
+  assert.ok(rowKids[0].children.includes(rule), 'row stylesheet includes ' + rule)
+}
 const notices = noticeOf(row)
 assert.equal(notices.length, 1)
 assert.equal(notices[0].props.className, 'dsh-mrr-failure-notice')
-assert.equal(rowKids[0], notices[0])
+assert.equal(rowKids[1], notices[0])
 assert.match(notices[0].props.message, /Model request failed/)
 assert.match(notices[0].props.message, /HTTP 502/)
 assert.match(notices[0].props.message, /SERVER/)
@@ -368,7 +375,7 @@ assert.equal(notices[0].props.retryDisabled, false)
 assert.equal(notices[0].props.retryBusy, false)
 const dismissNodes = buttonsOf(row)
 assert.equal(dismissNodes.length, 1)
-assert.equal(rowKids[1], dismissNodes[0])
+assert.equal(rowKids[2], dismissNodes[0])
 assert.equal(dismissNodes[0].props.className, 'dsh-mrr-failure-dismiss')
 assert.equal(textOf(dismissNodes[0]), 'Dismiss')
 
@@ -413,10 +420,12 @@ const stoppingRow = renderRow({ states: [true, 'cancel', null, false] })
 assert.equal(buttonsOf(stoppingRow).length, 0)
 assert.equal(noticeOf(stoppingRow)[0].props.retryDisabled, true)
 assert.ok(textOf(stoppingRow).includes('Stopping'))
-assert.equal(stoppingRow.children.flat(Infinity).length, 2, 'the stopping status keeps the trailing action slot')
+const stoppingKids = stoppingRow.children.flat(Infinity)
+assert.equal(stoppingKids.length, 3, 'the stopping row keeps its stylesheet, notice and trailing status')
+assert.equal(stoppingKids[0].type, 'style')
 assert.equal(statusOf(stoppingRow).length, 1, 'the stopping status is the styled trailing slot, not bare copy')
 assert.equal(textOf(statusOf(stoppingRow)[0]), 'Stopping…')
-assert.equal(stoppingRow.children.flat(Infinity)[1], statusOf(stoppingRow)[0])
+assert.equal(stoppingKids[2], statusOf(stoppingRow)[0])
 
 // While Retry is pending the notice reports the busy state for its button.
 const retryingRow = renderRow({ states: [true, 'retry', null, false] })

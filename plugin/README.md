@@ -7,7 +7,7 @@ Package reference for the DSH bundle in `plugin/`. Installation, screenshots, an
 | Field | Value |
 |---|---|
 | Name | `dsh-model-request-retry` |
-| Version | `3.0.2` |
+| Version | `3.0.3` |
 | DSH | `^0.4.0-rc.1` |
 | Distribution | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
 | License | [MITNC-1.0](LICENSE) for original work (source-available, not OSI-approved); icon includes ISC and MIT portions |
