@@ -27,17 +27,20 @@ window.__ModuleLoader__.load({
     /**
      * Scoped layout and state helpers for the failure row and settings card.
      * Controls come from DSH's shared primitives, so this sheet carries no
-     * control skin: it only places the notice beside its Dismiss/stopping slot
-     * on one right-aligned action line, lays out the title, rows, and labels,
-     * fixes the native Input wrapper at the original 118px with right-aligned
-     * numbers, and maps invalid/disabled states to DSW tokens. Every rule is
-     * scoped to dsh-mrr-* classes.
+     * control skin. For the failure row it reuses FailureNotice's own surface
+     * tokens (module background, medium radius) on the flex row so the card
+     * continues behind the trailing Dismiss button / stopping status: Retry
+     * and Dismiss then sit side by side inside one notice card, with the same
+     * 12px inset on the right that the primitive gives on the left. The row
+     * lays out the title, rows, and labels, fixes the native Input wrapper at
+     * the original 118px with right-aligned numbers, and maps invalid/disabled
+     * states to DSW tokens. Every rule is scoped to dsh-mrr-* classes.
      */
     const CSS = [
-      '.dsh-mrr-failure{display:flex;align-items:center;gap:8px}',
+      '.dsh-mrr-failure{display:flex;align-items:center;background:var(--dsw-alias-bg-module-platform);border-radius:var(--dsw-radius-md)}',
       '.dsh-mrr-failure-notice{flex:1 1 auto;min-width:0}',
-      '.dsh-mrr-failure-dismiss{flex:none}',
-      '.dsh-mrr-failure-status{flex:none;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
+      '.dsh-mrr-failure-dismiss{flex:none;margin-right:12px}',
+      '.dsh-mrr-failure-status{flex:none;margin-right:12px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
       '.dsh-mrr-settings{box-sizing:border-box;display:flex;flex-direction:column;width:100%;max-width:960px;padding:4px 0;color:var(--dsw-alias-label-primary)}',
       '.dsh-mrr-settings-group{display:flex;flex-direction:column}',
       '.dsh-mrr-settings-title{margin:0;color:inherit;font-size:16px;font-weight:600;line-height:24px;letter-spacing:.01em}',
@@ -681,9 +684,9 @@ window.__ModuleLoader__.load({
       const code = failure === null || typeof failure !== 'object' || failure.code === undefined ? '' : failure.code
       // The failure text lives in DSH's own FailureNotice, which supplies the
       // notice styling, the inline Retry button and the busy spinner. Dismiss is
-      // a shared ghost Button and the stopping state is plain status copy; the
-      // scoped root row keeps that trailing slot on the same line as the notice
-      // instead of letting it fall underneath as a stray block.
+      // a shared ghost Button and the stopping state is plain status copy. The
+      // scoped root row continues the notice surface behind that trailing slot,
+      // so Retry and Dismiss read as one action pair inside a single card.
       const noticeText = [
         t('message.title') + ': ' + message + (code === '' ? '' : ' (' + code + ')'),
         mode === 'turn' ? t('message.turnRetry') : '',

@@ -12,7 +12,7 @@ const pluginDir = path.join(repoRoot, 'plugin')
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-model-request-retry')
-assert.equal(manifest.version, '3.0.1')
+assert.equal(manifest.version, '3.0.2')
 assert.equal(manifest.engines?.dsh, '^0.4.0-rc.1')
 assert.equal(manifest.private, undefined)
 assert.equal(manifest.license, 'SEE LICENSE IN LICENSE')
@@ -60,7 +60,7 @@ assert.ok(manifest.files.includes('LICENSE'))
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
-assert.equal(rootManifest.version, '3.0.1')
+assert.equal(rootManifest.version, '3.0.2')
 assert.equal(rootManifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
@@ -228,6 +228,7 @@ const ALLOWED_PROPERTIES = new Set([
   'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
   'color', 'font-size', 'font-weight', 'line-height', 'letter-spacing',
   'text-align', 'font-variant-numeric', 'opacity', 'border-color',
+  'background', 'border-radius',
 ])
 const HARDCODED_COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|color|color-mix)\(|\b(?:white|black|red|green|blue|gray|grey|yellow|orange|purple|pink|transparent|currentColor)\b/i
 const usedClasses = new Set()
@@ -306,24 +307,30 @@ const disabledRule = declarationsOf('.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-d
 assert.deepEqual([...disabledRule.keys()], ['opacity'])
 assert.equal(disabledRule.get('opacity'), '.5')
 
-// The failure row is one flex line: the native FailureNotice takes the
-// remaining width and the trailing Dismiss button or stopping status stays
-// beside it, vertically centred, instead of dropping below the notice card.
+// The failure row is one card: the root row continues FailureNotice's own
+// surface tokens behind the trailing slot, so the native Retry button and the
+// shared ghost Dismiss button read as one action pair inside a single notice.
 const failureRowRule = declarationsOf('.dsh-mrr-failure')
-assert.deepEqual([...failureRowRule.keys()].sort(), ['align-items', 'display', 'gap'])
+assert.deepEqual([...failureRowRule.keys()].sort(), ['align-items', 'background', 'border-radius', 'display'])
 assert.equal(failureRowRule.get('display'), 'flex')
 assert.equal(failureRowRule.get('align-items'), 'center')
-assert.equal(failureRowRule.get('gap'), '8px')
+// No row gap: the notice's own 12px right padding is the spacing to the trailing action.
+// Same surface tokens as the primitive's FailureNotice.module.css.
+assert.equal(failureRowRule.get('background'), 'var(--dsw-alias-bg-module-platform)')
+assert.equal(failureRowRule.get('border-radius'), 'var(--dsw-radius-md)')
 const failureNoticeRule = declarationsOf('.dsh-mrr-failure-notice')
 assert.deepEqual([...failureNoticeRule.keys()].sort(), ['flex', 'min-width'])
 assert.equal(failureNoticeRule.get('flex'), '1 1 auto')
 assert.equal(failureNoticeRule.get('min-width'), '0')
-const failureDismissRule = declarationsOf('.dsh-mrr-failure-dismiss')
-assert.deepEqual([...failureDismissRule.keys()], ['flex'])
-assert.equal(failureDismissRule.get('flex'), 'none')
+// The trailing controls keep the primitive's 12px right inset and never shrink.
+for (const selector of ['.dsh-mrr-failure-dismiss', '.dsh-mrr-failure-status']) {
+  const trailingRule = declarationsOf(selector)
+  assert.equal(trailingRule.get('flex'), 'none', selector + ' does not shrink')
+  assert.equal(trailingRule.get('margin-right'), '12px', selector + ' keeps the card inset')
+}
+assert.deepEqual([...declarationsOf('.dsh-mrr-failure-dismiss').keys()].sort(), ['flex', 'margin-right'])
 const failureStatusRule = declarationsOf('.dsh-mrr-failure-status')
-assert.deepEqual([...failureStatusRule.keys()].sort(), ['color', 'flex', 'font-size', 'line-height'])
-assert.equal(failureStatusRule.get('flex'), 'none')
+assert.deepEqual([...failureStatusRule.keys()].sort(), ['color', 'flex', 'font-size', 'line-height', 'margin-right'])
 assert.equal(failureStatusRule.get('color'), 'var(--dsw-alias-label-secondary)')
 assert.equal(failureStatusRule.get('font-size'), '12px')
 assert.equal(failureStatusRule.get('line-height'), '18px')

@@ -1,6 +1,6 @@
 {
   "name": "dsh-model-request-retry",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "private": true,
   "type": "module",
   "description": "DeepSeek Harness plugin for manual retry of failed model requests.",

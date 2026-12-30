@@ -2,6 +2,12 @@
 
 Notable changes to `dsh-model-request-retry` are documented here.
 
+## [3.0.2] - 2026-12-30
+
+### Changed
+
+- **Dismiss now sits together with Retry inside the notice card.** 3.0.1 put Dismiss on the same line but outside the `FailureNotice` surface. The failure row now carries the primitive's own card tokens (`--dsw-alias-bg-module-platform`, `--dsw-radius-md`) so the card continues behind the trailing slot: the native outline **Retry** button and the shared ghost **Dismiss** button — or the stopping status — appear side by side on the right inside one card, vertically centred and 12px apart (the notice's own right inset), with Dismiss keeping the same 12px inset to the card edge. Dismiss still never shrinks or wraps its label; message styling, inline Retry busy/disabled behaviour and all retry/dismiss semantics are unchanged.
+
 ## [3.0.1] - 2026-12-28
 
 ### Fixed
