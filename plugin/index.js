@@ -12,16 +12,20 @@
  * failure is waiting here, so no extra session event vocabulary is introduced.
  *
  * Keyword retries: the streamed visible text (text blocks, not reasoning) of
- * each attempt is collected from `agent/assistant-stream`. When a successful
- * `agent/request-finish` carries a body containing a configured keyword, the
- * plugin discards that attempt and retries the same request up to
- * `keywordRetryMax` times, recording the official `llm/retry` and
- * `llm/retry-started` events so Chat renders the built-in retry progress row.
- * Each keyword retry also carries the request that produced the triggering
- * response — the canonical request DSH built for that attempt (`config`,
- * `messages`, `tools`, `toolHistory`, `sessionId`) and the matched keyword —
- * in the `request` and `keyword` fields of its `llm/retry` event, so the
- * Client can show the exact outbound content without consulting Host memory.
+ * each attempt is collected from `agent/assistant-stream`. A successful
+ * `agent/request-finish` whose visible body contains a configured keyword is
+ * discarded and the same request retried up to `keywordRetryMax` times. A
+ * failed attempt is matched the same way against its error body: the failure
+ * code and message (which carries the provider's raw error JSON, for example
+ * `400 data: {"error":{"code":"data_inspection_failed",...}}`), so keywords
+ * can also catch errors that normal auto-retry refuses. Both kinds record the
+ * official `llm/retry` and `llm/retry-started` events so Chat renders the
+ * built-in retry progress row. Each keyword retry also carries the request
+ * that produced the triggering response or error — the canonical request DSH
+ * built for that attempt (`config`, `messages`, `tools`, `toolHistory`,
+ * `sessionId`) and the matched keyword — in the `request` and `keyword` fields
+ * of its `llm/retry` event, so the Client can show the exact outbound content
+ * without consulting Host memory.
  *
  * Client entry point: the globally registered `retry-model` command, executed
  * through `ctx.remote.commands.execute()` from the plugin's Client half.
@@ -39,6 +43,7 @@ import {
   TURN_RETRY_TEXT,
   WAIT_REASONS,
   autoRetryCategory,
+  failureKeywordText,
   findKeyword,
   parseInvocation,
   readAutoRetry,
@@ -118,6 +123,15 @@ export function apply(ctx, config) {
 
   /** Visible response text collected per live attempt for keyword checks. */
   const attemptTexts = new Map()
+
+  /**
+   * Request snapshots of attempts the agent loop settled as `assistant/attempt`
+   * (failed/aborted) just before the finish waterfall. The stream's `end`
+   * frame arrives before `agent/request-finish`, so the snapshot is moved here
+   * and consumed by the failure handler; entries are bounded and cleared with
+   * the owning agent or on unload.
+   */
+  const failedSnapshots = new Map()
 
   /** Plugin-lifetime cancellation; released on unload so no wait outlives the fiber. */
   const lifetime = new AbortController()
@@ -236,22 +250,37 @@ export function apply(ctx, config) {
   function captureRequest(agent) {
     const session = agent?.session
     if (session === null || session === undefined) return null
-    try {
-      const header = typeof session.requestHeader === 'function' ? session.requestHeader() : undefined
-      const messages = typeof session.deriveMessages === 'function' ? session.deriveMessages() : undefined
-      const toolHistory = typeof session.toolHistory === 'function' ? session.toolHistory() : undefined
-      return {
-        ...(header?.config ?? {}),
-        ...(Array.isArray(messages) ? { messages } : {}),
-        ...(toolHistory !== undefined ? { toolHistory } : {}),
-        ...(header?.tools !== undefined ? { tools: header.tools } : {}),
-        sessionId: session.id ?? agent.id,
-        ...(header?.adapterDefaults !== undefined ? { adapterDefaults: header.adapterDefaults } : {}),
+    // Each accessor is read independently: a missing or throwing toolHistory
+    // must not drop the messages and config that are still inspectable.
+    const read = (name, reader) => {
+      if (typeof reader !== 'function') return { ok: false }
+      try {
+        const value = reader.call(session)
+        return value === undefined ? { ok: false } : { ok: true, value }
+      } catch (error) {
+        logger?.debug?.(`${LOG_PREFIX} could not read %s for the request snapshot of %s: %s`, name, agent.id, errorMessage(error))
+        return { ok: false }
       }
-    } catch (error) {
-      logger?.debug?.(`${LOG_PREFIX} could not capture the request for %s: %s`, agent.id, errorMessage(error))
-      return null
     }
+    const header = read('requestHeader', session.requestHeader)
+    const messages = read('deriveMessages', session.deriveMessages)
+    const toolHistory = read('toolHistory', session.toolHistory)
+    const messagesOk = messages.ok && Array.isArray(messages.value)
+    if (!header.ok && !messagesOk && !toolHistory.ok) return null
+    const snapshot = {
+      ...(header.ok && header.value?.config !== null && typeof header.value?.config === 'object' ? header.value.config : {}),
+      ...(messagesOk ? { messages: messages.value } : {}),
+      ...(toolHistory.ok ? { toolHistory: toolHistory.value } : {}),
+      ...(header.ok && header.value?.tools !== undefined ? { tools: header.value.tools } : {}),
+      sessionId: session.id ?? agent.id,
+      ...(header.ok && header.value?.adapterDefaults !== undefined ? { adapterDefaults: header.value.adapterDefaults } : {}),
+    }
+    const unavailable = []
+    if (!header.ok) unavailable.push('config')
+    if (!messagesOk) unavailable.push('messages')
+    if (!toolHistory.ok) unavailable.push('toolHistory')
+    if (unavailable.length > 0) snapshot.unavailable = unavailable
+    return snapshot
   }
 
   /**
@@ -271,48 +300,37 @@ export function apply(ctx, config) {
   }
 
   /**
-   * Retry a completed request whose visible response body contains a
-   * configured keyword. The retry budget belongs to one agent/turn/step and is
+   * Schedule one keyword-driven retry for the current step when the chain's
+   * budget allows. The retry budget belongs to one agent/turn/step and is
    * recorded with the official retry event pair, so Chat renders the built-in
    * retry progress row and the session format keeps a valid policy chain.
-   * @param payload - successful request-finish payload.
-   * @param downstream - what the downstream waterfall decided.
-   * @param text - visible response body streamed by this attempt.
-   * @param snapshot - canonical request captured when the attempt started.
-   * @returns a retry action, or the downstream decision when no retry applies.
+   * `keyword` and the captured `request` ride on the `llm/retry` event so the
+   * Client can show the outbound content that triggered it.
+   * @param payload - request-finish or request-error payload.
+   * @param keywordConfig - parsed keyword retry settings.
+   * @param matched - configured keyword that matched.
+   * @param snapshot - canonical request captured for this attempt, if any.
+   * @param options - resetOnExhausted drops the chain when a successful response used up the budget.
+   * @returns 'retry' when scheduled, 'exhausted' when the budget is spent, or 'failed' when the retry could not be recorded.
    */
-  function maybeKeywordRetry(payload, downstream, text, snapshot) {
-    const keywordConfig = readKeywordRetry(config)
+  function scheduleKeywordRetry(payload, keywordConfig, matched, snapshot, { resetOnExhausted = false } = {}) {
     const key = `${payload.agent.id}:${payload.turn}:${payload.step}`
-    if (keywordConfig.maxRetries <= 0 || keywordConfig.keywords.length === 0) {
-      keywordStates.delete(key)
-      return downstream
-    }
-    if (payload.signal?.aborted || lifetime.signal.aborted) {
-      keywordStates.delete(key)
-      return downstream
-    }
-    const matched = findKeyword(text, keywordConfig.keywords)
-    if (matched === null) {
-      keywordStates.delete(key)
-      return downstream
-    }
     let state = keywordStates.get(key)
     if (state === undefined) {
       state = { retryId: randomUUID(), retry: 0 }
       keywordStates.set(key, state)
     }
     if (state.retry >= keywordConfig.maxRetries) {
-      keywordStates.delete(key)
       logger?.debug?.(
-        `${LOG_PREFIX} keyword retries exhausted for %s turn %d step %d; accepting the response`,
+        `${LOG_PREFIX} keyword retries exhausted for %s turn %d step %d`,
         payload.agent.id, payload.turn, payload.step,
       )
-      return downstream
+      if (resetOnExhausted) keywordStates.delete(key)
+      return 'exhausted'
     }
     const retry = state.retry + 1
     const retryId = state.retryId
-    const provider = payload.config?.provider
+    const provider = payload.config?.provider ?? payload.provider
     const failure = { code: KEYWORD_RETRY_FAILURE_CODE, message: KEYWORD_RETRY_MESSAGE }
     const request = snapshot ?? captureRequest(payload.agent)
     try {
@@ -339,7 +357,7 @@ export function apply(ctx, config) {
     } catch (error) {
       keywordStates.delete(key)
       logger?.warn?.(`${LOG_PREFIX} could not record a keyword retry for %s: %s`, payload.agent.id, errorMessage(error))
-      return downstream
+      return 'failed'
     }
     state.retry = retry
     pruneOldest(keywordStates, MAX_KEYWORD_STATES)
@@ -347,7 +365,62 @@ export function apply(ctx, config) {
       `${LOG_PREFIX} auto-retrying %s turn %d step %d (keyword match, retry %d/%d)`,
       payload.agent.id, payload.turn, payload.step, retry, keywordConfig.maxRetries,
     )
-    return { kind: 'retry' }
+    return 'retry'
+  }
+
+  /**
+   * Retry a completed request whose visible response body contains a
+   * configured keyword.
+   * @param payload - successful request-finish payload.
+   * @param downstream - what the downstream waterfall decided.
+   * @param text - visible response body streamed by this attempt.
+   * @param snapshot - canonical request captured when the attempt started.
+   * @returns a retry action, or the downstream decision when no retry applies.
+   */
+  function maybeKeywordRetry(payload, downstream, text, snapshot) {
+    const keywordConfig = readKeywordRetry(config)
+    const key = `${payload.agent.id}:${payload.turn}:${payload.step}`
+    if (keywordConfig.maxRetries <= 0 || keywordConfig.keywords.length === 0) {
+      keywordStates.delete(key)
+      return downstream
+    }
+    if (payload.signal?.aborted || lifetime.signal.aborted) {
+      keywordStates.delete(key)
+      return downstream
+    }
+    const matched = findKeyword(text, keywordConfig.keywords)
+    if (matched === null) {
+      keywordStates.delete(key)
+      return downstream
+    }
+    return scheduleKeywordRetry(payload, keywordConfig, matched, snapshot, { resetOnExhausted: true }) === 'retry'
+      ? { kind: 'retry' }
+      : downstream
+  }
+
+  /**
+   * Retry a failed request whose error body contains a configured keyword. The
+   * provider adapter folds the provider's error payload into `failure.message`
+   * (for example a `400 data: {"error":{"code":"data_inspection_failed",...}}`
+   * rejection), so keywords such as `data_inspection_failed` match error
+   * responses as well as successful visible text. The keyword chain is shared
+   * with successful matches in the same turn/step, and a non-matching failure
+   * keeps the chain so a later match continues the retry sequence instead of
+   * reusing an already recorded retry number.
+   * @param payload - failed request-finish or request-error payload.
+   * @param failure - terminal failure.
+   * @param snapshot - canonical request captured when the attempt started.
+   * @returns a retry action, or null when no keyword retry applies.
+   */
+  function maybeKeywordRetryOnFailure(payload, failure, snapshot) {
+    const keywordConfig = readKeywordRetry(config)
+    if (keywordConfig.maxRetries <= 0 || keywordConfig.keywords.length === 0) return null
+    if (payload.signal?.aborted || lifetime.signal.aborted) return null
+    const matched = findKeyword(failureKeywordText(failure), keywordConfig.keywords)
+    if (matched === null) return null
+    return scheduleKeywordRetry(payload, keywordConfig, matched, snapshot) === 'retry'
+      ? { kind: 'retry' }
+      : null
   }
 
   /**
@@ -437,12 +510,17 @@ export function apply(ctx, config) {
    * @param next - downstream waterfall continuation.
    * @param failure - terminal failure from the payload or finish reason.
    * @param provider - provider name for the diagnostic log.
+   * @param snapshot - canonical request captured for this failed attempt, if any.
    * @returns the downstream action or a manual retry decision.
    */
-  async function handleFailure(payload, next, failure, provider) {
+  async function handleFailure(payload, next, failure, provider, snapshot) {
     const downstream = await next()
     const { agent, turn, step, signal, retryPolicy } = payload
     if (!shouldHold({ downstream, signal, failure, retryPolicy })) return downstream
+    // A keyword found in the error body retries first and immediately; the
+    // caller owns the retry decision and the chain keeps its budget independently.
+    const keyword = maybeKeywordRetryOnFailure(payload, failure, snapshot)
+    if (keyword !== null) return keyword
     const automatic = await maybeAutoRetry(payload, failure, provider)
     if (automatic !== null) return automatic
 
@@ -460,19 +538,29 @@ export function apply(ctx, config) {
 
   // Collect the visible text blocks of every streamed attempt. Text deltas are
   // accumulated per block index; adapters that only send a final text block
-  // are supported through the block-end fallback. The entry is forgotten when
-  // the attempt ends or when a successful finish has been evaluated.
+  // are supported through the block-end fallback. The stream's `end` frame is
+  // emitted before `agent/request-finish`; when the outcome committed an
+  // `assistant/attempt` (a failed or aborted attempt) the request snapshot is
+  // carried over to `failedSnapshots` so the finish handler can still attach
+  // the outbound content to a keyword-triggered failure retry.
   ctx.on('agent/assistant-stream', ({ agent, frame } = {}) => {
     if (agent === null || agent === undefined || frame === null || typeof frame !== 'object') return
     if (typeof frame.attemptId !== 'string' || frame.attemptId === '') return
     const key = `${agent.id}:${frame.attemptId}`
     if (frame.type === 'start') {
+      failedSnapshots.delete(key)
       attemptTexts.set(key, { text: '', deltaIndexes: new Set(), blockText: '', snapshot: captureRequest(agent) })
       pruneOldest(attemptTexts, MAX_TRACKED_ATTEMPTS)
       return
     }
     if (frame.type === 'end') {
+      const entry = attemptTexts.get(key)
       attemptTexts.delete(key)
+      const committed = frame.outcome?.kind === 'committed' ? frame.outcome.eventType : undefined
+      if (entry !== undefined && (committed === 'assistant/attempt' || frame.outcome?.kind === 'abandoned')) {
+        failedSnapshots.set(key, entry.snapshot ?? null)
+        pruneOldest(failedSnapshots, MAX_TRACKED_ATTEMPTS)
+      }
       return
     }
     if (frame.type !== 'chunk') return
@@ -505,29 +593,40 @@ export function apply(ctx, config) {
     }
   })
 
-  // DSH 0.4+: the event fires after every attempt. Failed or aborted attempts
-  // are held as before. A successful finish runs the downstream waterfall
-  // first; when nothing downstream retried, a response keyword may trigger a
-  // bounded same-step retry.
+  // DSH 0.4+: the event fires after every attempt. A successful finish runs
+  // the downstream waterfall first; when nothing downstream retried, a
+  // response keyword may trigger a bounded same-step retry. A failed finish
+  // matches its configured keywords against the error body (for example a
+  // provider rejection naming `data_inspection_failed`): a match retries
+  // immediately before auto-retry or the manual row. The failure handler then
+  // runs downstream and, when no keyword retry applied, auto-retry and the
+  // manual wait exactly as before.
   ctx.on('agent/request-finish', async (payload, next) => {
     const reason = payload?.reason
     const key = `${payload.agent.id}:${payload.turn}:${payload.step}`
+    const attemptKey = `${payload.agent.id}:${payload.attemptId}`
     if (reason?.kind !== 'error' && reason?.kind !== 'aborted') {
       autoStates.delete(key)
+      failedSnapshots.delete(attemptKey)
       const attempt = takeAttempt(String(payload.agent.id), payload.attemptId)
       const downstream = await next()
       if (downstream !== null && downstream !== undefined && downstream.kind === 'retry') return downstream
       return maybeKeywordRetry(payload, downstream, attempt.text, attempt.snapshot)
     }
-    // The keyword chain state stays: a later success in the same turn/step
-    // must continue the same retryId sequence recorded under its policyKey.
-    takeAttempt(String(payload.agent.id), payload.attemptId)
-    return handleFailure(payload, next, reason.failure, payload.config?.provider)
+    // The keyword chain state stays: a later success or failure in the same
+    // turn/step must continue the same retryId sequence recorded under its
+    // policyKey.
+    const attempt = takeAttempt(String(payload.agent.id), payload.attemptId)
+    const failedSnapshot = failedSnapshots.get(attemptKey)
+    failedSnapshots.delete(attemptKey)
+    return handleFailure(payload, next, reason.failure, payload.config?.provider, attempt.snapshot ?? failedSnapshot ?? null)
   })
 
   // DSH 0.3 compatibility: request-error fires only for failed attempts.
   ctx.on('agent/request-error', async (payload, next) => {
-    return handleFailure(payload, next, payload.failure, payload.provider)
+    // DSH 0.3 has no attempt id or stream snapshot; capture the current
+    // request boundary when a keyword retry needs the outbound content.
+    return handleFailure(payload, next, payload.failure, payload.provider, null)
   })
 
   // One agent leaving the registry must not keep its step suspended.
@@ -543,6 +642,9 @@ export function apply(ctx, config) {
     }
     for (const key of [...attemptTexts.keys()]) {
       if (key.startsWith(prefix)) attemptTexts.delete(key)
+    }
+    for (const key of [...failedSnapshots.keys()]) {
+      if (key.startsWith(prefix)) failedSnapshots.delete(key)
     }
   })
 
@@ -592,6 +694,7 @@ export function apply(ctx, config) {
     autoStates.clear()
     keywordStates.clear()
     attemptTexts.clear()
+    failedSnapshots.clear()
     for (const waiter of [...pending.values()]) waiter.settle(undefined, WAIT_REASONS.unload)
   }, 'model-request-retry: release suspended requests')
 }

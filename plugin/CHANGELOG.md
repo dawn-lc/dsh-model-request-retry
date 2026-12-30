@@ -2,6 +2,19 @@
 
 Notable changes to `dsh-model-request-retry` are documented here.
 
+## [3.1.1] - 2026-12-31
+
+### Fixed
+
+- **Keywords now also match failed requests' error bodies.** A keyword such as `data_inspection_failed` is usually absent from a successful response text; it appears in the provider's error reply, which DSH folds into the failure message (`400 data: {"error":{"code":"data_inspection_failed",...}}`). 3.1.0 only scanned successful visible responses, so the configured keyword never fired for that failure and only the manual failure row appeared. Failed attempts now match their configured keywords (case-insensitive) against the failure `code` and `message`. A match retries the same request immediately under the keyword policy (`model-request-retry:keyword`, `delayMs: 0`, failure code `KEYWORD_MATCH`) — even for failures such as content-inspection `INVALID_REQUEST` that `autoRetryMax` never retries. After the keyword budget is spent the failure continues down the normal path (`autoRetryMax` / manual row); unmatched failures behave exactly as before, and downstream `retry` decisions, aborted requests, and `always`-mode policies are not overridden.
+- **The outbound request is recorded for error-triggered keyword retries too.** A failed attempt settles as `assistant/attempt` and publishes the stream's `end` frame before `agent/request-finish` runs; the Host now moves that attempt's start-captured request snapshot into a bounded `failedSnapshots` map so the failure handler attaches the exact request that was rejected to the keyword `llm/retry` event. The Client's existing **Content sent to the model** row then shows the matched keyword, retry number, counts, and complete request JSON exactly as for successful-response retries.
+- **Request capture is resilient per field.** `requestHeader()`, `deriveMessages()`, and `toolHistory()` are read independently; a failing accessor omits only its fields and lists them in `request.unavailable`, so a missing `toolHistory` state no longer drops messages and config from the displayed snapshot.
+
+### Changed
+
+- Successful and failed keyword matches in one turn/step share one keyword budget and `retryId` chain. A failure that matches no keyword keeps the chain state (it no longer resets the retry sequence), so a later keyword match in the same step continues with the next `retry` number and the durable `llm/retry` policy chain remains valid on reload.
+- `src/protocol.js` exports `failureKeywordText(failure)` (failure code + message). Host tests grew from 16 to 27 keyword-related/lifecycle cases, including the real `data_inspection_failed` error body, failure-code matching, end-frame snapshot hand-off, failure->success chain continuity, budget exhaustion falling through to the manual wait, DSH 0.3 `request-error` capture, and partial snapshot capture.
+
 ## [3.1.0] - 2026-12-31
 
 ### Added

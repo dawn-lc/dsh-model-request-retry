@@ -7,7 +7,7 @@
 | 字段 | 值 |
 |---|---|
 | 名称 | `dsh-model-request-retry` |
-| 版本 | `3.1.0` |
+| 版本 | `3.1.1` |
 | DSH | `^0.4.0-rc.1` |
 | 分发方式 | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
 | 许可 | 原创部分为 [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可）；图标另含 ISC 与 MIT 部分 |
@@ -22,15 +22,19 @@ Host 半部分（`index.js`）在 DSH 0.4 监听 `agent/request-finish`，在 DS
 
 ### 关键词重试
 
-当 `keywordRetryKeywords` 非空且 `keywordRetryMax` 至少为 1 时，一次**成功**的请求如果可见响应正文包含任一配置的关键词，该次响应会被丢弃并重新发送同一请求，最多重试 `keywordRetryMax` 次。计数按 turn/step 归属，与 `autoRetryMax` 相互独立。
+当 `keywordRetryKeywords` 非空且 `keywordRetryMax` 至少为 1 时，请求返回的正文包含任一配置的关键词就会触发立即重试，最多 `keywordRetryMax` 次。计数按 turn/step 归属，与 `autoRetryMax` 相互独立。
+
+- **成功响应**：可见文本包含关键词时，该次响应会被丢弃并重新发送同一请求。
+- **失败请求**：错误正文包含关键词时同样立即重跑同一请求，即使这个失败按 `autoRetryMax` 不会自动重试（例如内容审核 `data_inspection_failed`）。错误正文指失败对象的 `code` 与 `message`：provider 返回的原始错误 JSON 就在 `message` 里（如 `400 data: {"error":{"code":"data_inspection_failed",...}}`）。匹配不区分大小写。用户中止的请求（`signal.aborted` / `ABORTED`）、下游已返回 `retry` 的请求以及 `always` 策略不参与关键词重试。
+- 顺序：下游 waterfall 先运行；若下游没有要求重试，失败的请求先检查关键词（命中则立即重试），未命中才进入插件自动重试，再未命中或次数用尽则出现手动失败行。成功的关键词重试优先于接受响应。
 
 - 响应正文指 assistant 的可见文本块，来自 `agent/assistant-stream` 的 `text-delta` 流（仅有 `block-end` 文本块时也会兜底收集）；推理/思考块、tool-call 参数和工具输出不在扫描范围内。匹配是大小写不敏感的整段子串匹配，因此跨行也能命中，中文无需词边界。
 - 关键词可用英文逗号、分号、中文 `，；、` 或换行分隔；两侧空白会被去除，仅大小写不同的重复项会合并，最多保留 100 个关键词 / 4000 字符。
-- 关键词触发的重试会以自己的 policyKey `model-request-retry:keyword` 写入官方 `llm/retry` / `llm/retry-started` 事件，`delayMs: 0`（立即重试），并使用中性失败码 `KEYWORD_MATCH`。因此 Chat 会显示内置重试行和 `retry/max` 进度。持久化原因不会回显响应正文，日志也不会打印响应正文或关键词。
-- **为排查问题显示实际发出的请求。** 安排关键词重试时，该条 `llm/retry` 事件还会携带 `keyword`（命中的关键词，保留配置里的写法）和 `request`：DSH 为产生命中响应的那次尝试构建的规范请求。Host 在 `agent/assistant-stream` 的 `start` 帧到达时 —— 此时 `buildRequest()` 已记录请求头、追加 developer 消息并派生边界消息 —— 从会话读取 `session.requestHeader()`（`config`、`adapterDefaults`、`tools`）、`session.deriveMessages()`、`session.toolHistory()` 和 `session.id`。这正是传给 provider adapter 的对象 `{ ...config, messages, toolHistory, tools?, sessionId }`（不含中止信号）。快照持有会话自己的冻结值，只有关键词真正触发重试时才序列化；不截断、不采样，请求再大也完整保留。如果会话状态读不到，重试仍会进行，只是不带 `request`。其他重试策略和失败尝试从不记录请求。
+- 关键词触发的重试（无论来自成功响应还是失败请求）都以自己的 policyKey `model-request-retry:keyword` 写入官方 `llm/retry` / `llm/retry-started` 事件，`delayMs: 0`（立即重试），并使用中性失败码 `KEYWORD_MATCH`。因此 Chat 会显示内置重试行和 `retry/max` 进度。持久化原因不会回显响应正文，日志也不会打印响应正文、错误正文或关键词。
+- **为排查问题显示实际发出的请求。** 安排关键词重试时（成功响应或失败请求皆然），该条 `llm/retry` 事件还会携带 `keyword`（命中的关键词，保留配置里的写法）和 `request`：DSH 为产生命中正文的那次尝试构建的规范请求。Host 在 `agent/assistant-stream` 的 `start` 帧到达时 —— 此时 `buildRequest()` 已记录请求头、追加 developer 消息并派生边界消息 —— 从会话读取 `session.requestHeader()`（`config`、`adapterDefaults`、`tools`）、`session.deriveMessages()`、`session.toolHistory()` 和 `session.id`。这正是传给 provider adapter 的对象 `{ ...config, messages, toolHistory, tools?, sessionId }`（不含中止信号）。快照持有会话自己的冻结值，只有关键词真正触发重试时才序列化；不截断、不采样，请求再大也完整保留。失败尝试在 `agent/assistant-stream` 的 `end` 帧（`outcome.eventType === 'assistant/attempt'`，该帧早于 `agent/request-finish` 到达）时把 start 帧捕获的快照转入 `failedSnapshots`，由失败处理器取用；每个读取方法独立容错，某个字段读不到时仅省略该字段并在 `request.unavailable` 中列出，全部读不到才不带 `request`。重试仍会进行。其他重试策略（`auto`）从不记录请求。
 - Client 注册第二个 Conversation Definition（kind `model-request-retry-request`），只匹配带关键词 policyKey 且含 `request` 字段的 `llm/retry` 事件。每次这样的重试都会得到一行 **实际发送给模型的内容**：命中关键词、重试序号、消息数/工具数，以及用 DSH 原生 `DisclosureRow` 与 `CodeBlock`（带复制按钮）渲染的完整请求 JSON。该行默认展开，可收起再展开，刷新、重开或 fork 后会从持久化的会话日志重建。由于快照保存在会话日志里，触发一次关键词重试会把请求的完整大小写入该会话；只有关键词真正触发重试时才会产生这份开销。
-- 同一 step 的关键词重试链共用一个 `retryId`。链中若发生失败，交由正常失败路径（`autoRetryMax` / 手动行）处理；同一 step 之后若再次成功且仍命中关键词，会继续这条关键词链直到上限。
-- `keywordRetryMax` 次关键词重试用尽后，该响应会被接受。没有命中任何关键词的响应会清空本 step 的关键词链。`keywordRetryKeywords` 为空或 `keywordRetryMax` 为 `0` 时完全关闭关键词重试。下游（例如内置策略）返回的 `retry` 决策优先，且不计入关键词重试次数。
+- 同一 step 的关键词重试链共用一个 `retryId`，成功命中与失败命中共享同一条链与次数预算。失败但未命中关键词的尝试会保留这条链（不重置序号），因此同一 step 之后若再次命中关键词会继续递增 `retry`，不会重复已记录的重试序号。
+- `keywordRetryMax` 次关键词重试用尽后：成功响应会被接受（并清空该链）；失败请求则按普通失败路径继续（`autoRetryMax` / 手动行），链状态保留以避免后续命中时重复序号。成功且未命中关键词的响应会清空本 step 的关键词链。`keywordRetryKeywords` 为空或 `keywordRetryMax` 为 `0` 时完全关闭关键词重试。下游（例如内置策略）返回的 `retry` 决策优先，且不计入关键词重试次数。
 
 `/retry-model` 命令负责把 Client 行接到 Host。没有打开的 step 时，它用 `Agent.followup()` 发一条简短用户消息，从现有历史开新 turn。子会话已经不在运行时返回明确错误。
 

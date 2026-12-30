@@ -586,13 +586,13 @@ async function missingWaiterWarns() {
 // --- Keyword-triggered retries ---------------------------------------------
 
 /** Feed one streamed attempt's frames into the Host's assistant-stream listener. */
-function emitAttempt(host, agent, attemptId, chunks, { end = false, start = true } = {}) {
+function emitAttempt(host, agent, attemptId, chunks, { end = false, start = true, endEventType = 'assistant/message' } = {}) {
   let revision = 1
   if (start) host.streamListener({ agent, frame: { type: 'start', attemptId, revision: revision++, turn: 1, step: 1 } })
   for (const chunk of chunks) {
     host.streamListener({ agent, frame: { type: 'chunk', attemptId, revision: revision++, index: revision, time: 1, chunk } })
   }
-  if (end) host.streamListener({ agent, frame: { type: 'end', attemptId, revision: revision++, index: revision, outcome: { kind: 'committed', eventType: 'assistant/message', seq: 1 } } })
+  if (end) host.streamListener({ agent, frame: { type: 'end', attemptId, revision: revision++, index: revision, outcome: { kind: 'committed', eventType: endEventType, seq: 1 } } })
 }
 
 function textDeltas(...texts) {
@@ -908,28 +908,233 @@ async function keywordRetryRequestCaptureFailureStillRetries() {
     assert.equal(retry.retry, 1)
     assert.equal(retry.keyword, 'badword')
     assert.ok(!('request' in retry), 'an unreadable request does not block the retry')
-    assert.match(loggedText(host.logs), /could not capture the request/)
+    assert.match(loggedText(host.logs), /could not read %s for the request snapshot of %s/)
   } finally {
     host.dispose()
   }
 }
 
-async function failedAttemptsDoNotRecordKeywordRequests() {
-  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'badword', autoRetryMax: 0 })
-  const { header, messages, toolHistory } = outboundRequest()
-  const { agent, events } = autoAgent({ header, messages, toolHistory })
-  const finish = finishPayload({
-    agent,
-    attemptId: 'attempt-1',
-    reason: { kind: 'error', failure: { message: 'boom badword', code: 'NETWORK' } },
-  })
+/** A finish payload for one failed attempt, mirroring the agent loop's terminal stream. */
+function failedFinish(agent, attemptId, failure, overrides = {}) {
+  return finishPayload({ agent, attemptId, reason: { kind: 'error', failure }, ...overrides })
+}
+
+/** Keep a pending manual wait from hanging the test while probes run. */
+async function settleThenRelease(host, agent, pending) {
+  await settle()
+  host.disposedListener({ agent })
+  await pending
+}
+
+// A throwing toolHistory accessor must not drop the messages and config that
+// are still inspectable; the snapshot records the missing field instead.
+async function keywordRetryKeepsPartialSnapshotWhenOneAccessorFails() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: 'badword' })
+  const { header, messages } = outboundRequest()
+  const { agent, events } = autoAgent({ header, messages })
+  agent.session.toolHistory = () => { throw new Error('tool history unavailable') }
   try {
     emitAttempt(host, agent, 'attempt-1', textDeltas('badword'))
-    const pending = host.finishListener(finish.value, async () => undefined)
-    await settle()
-    assert.equal(events.length, 0, 'a failed attempt never records a keyword retry request')
-    host.disposedListener({ agent })
-    await pending
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => undefined), { kind: 'retry' })
+    const request = events[0].data.request
+    assert.deepEqual(request.messages, messages)
+    assert.equal(request.provider, 'scnet')
+    assert.deepEqual(request.tools, header.tools)
+    assert.deepEqual(request.unavailable, ['toolHistory'])
+    assert.ok(!('toolHistory' in request))
+    assert.match(loggedText(host.logs), /could not read %s for the request snapshot of %s: %s toolHistory/)
+  } finally {
+    host.dispose()
+  }
+}
+// The error body a provider returns for content inspection names its own code:
+// `400 data: {"error":{"code":"data_inspection_failed",...}}`. The keyword
+// list must catch that error response, retry immediately, persist the request
+// that triggered it, and still show the outbound content row.
+async function keywordRetryMatchesErrorBodyAndPersistsRequest() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'data_inspection_failed', autoRetryMax: 3, autoRetryInitialDelayMs: 0 })
+  const { header, messages, toolHistory } = outboundRequest()
+  const { agent, events } = autoAgent({ header, messages, toolHistory })
+  const failure = {
+    code: 'INVALID_REQUEST',
+    status: 400,
+    message: '400 data: {"error":{"code":"data_inspection_failed","param":null,"message":"Input text data may contain inappropriate content","type":"data_inspection_failed"},"id":"chatcmpl-4de28231-97e6-9a23-b488-b5ef53381f79"}',
+  }
+  try {
+    emitAttempt(host, agent, 'attempt-1', [])
+    const decision = await host.finishListener(failedFinish(agent, 'attempt-1', failure, { config: { provider: 'scnet' } }).value, async () => undefined)
+    assert.deepEqual(decision, { kind: 'retry' })
+    assert.deepEqual(events.map((event) => event.type), ['llm/retry', 'llm/retry-started'])
+    const retry = events[0].data
+    assert.equal(retry.policyKey, 'model-request-retry:keyword')
+    assert.equal(retry.mode, 'normal')
+    assert.equal(retry.retry, 1)
+    assert.equal(retry.maxRetries, 2)
+    assert.equal(retry.delayMs, 0)
+    assert.equal(retry.failure.code, 'KEYWORD_MATCH')
+    assert.equal(retry.keyword, 'data_inspection_failed', 'the failing response keyword is recorded')
+    assert.deepEqual(retry.request.messages, messages, 'the request that got the rejection is persisted')
+    assert.equal(retry.request.provider, 'scnet')
+    assert.equal(retry.request.model, 'deepseek-chat')
+    assert.equal(retry.request.sessionId, 'session-1')
+    assert.equal(events[1].data.retry, 1)
+    assert.ok(!loggedText(host.logs).includes('inappropriate content'), 'the error body never reaches the log')
+  } finally {
+    host.dispose()
+  }
+}
+
+// The stream's `end` frame is published before `agent/request-finish`; the
+// snapshot captured at `start` must survive that gap for a failing attempt.
+async function keywordRetryFailureSurvivesEndFrameBeforeFinish() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: 'data_inspection_failed' })
+  const { header, messages, toolHistory } = outboundRequest()
+  const { agent, events, state } = autoAgent({ header, messages, toolHistory })
+  try {
+    // A failed attempt settles as `assistant/attempt`, which publishes the end
+    // frame before the finish waterfall runs.
+    emitAttempt(host, agent, 'attempt-1', [], { end: true, endEventType: 'assistant/attempt' })
+    // Anything the session appends while the rejection is being handled is
+    // not part of the request that was sent; the start snapshot must win over
+    // a failure-time recapture.
+    state.messages = [...messages, { id: 'late', role: 'user', content: [{ type: 'text', text: 'steered after start' }] }]
+    state.header = { config: { provider: 'mutated', model: 'mutated' } }
+    const decision = await host.finishListener(failedFinish(agent, 'attempt-1', { code: 'INVALID_REQUEST', message: '400 data_inspection_failed' }).value, async () => undefined)
+    assert.deepEqual(decision, { kind: 'retry' })
+    assert.deepEqual(events[0].data.request.messages, messages, 'the snapshot captured at the start frame survives the end frame')
+    assert.deepEqual(events[0].data.request.tools, header.tools)
+    assert.equal(events[0].data.request.provider, 'scnet')
+    assert.ok(!JSON.stringify(events[0].data.request).includes('steered after start'))
+    assert.equal(events[0].data.keyword, 'data_inspection_failed')
+  } finally {
+    host.dispose()
+  }
+}
+
+// Only the error code can contain the keyword, not the message.
+async function keywordRetryMatchesFailureCodeText() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: 'INVALID_REQUEST' })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', [])
+    const decision = await host.finishListener(failedFinish(agent, 'attempt-1', { code: 'INVALID_REQUEST', message: '400 from provider' }).value, async () => undefined)
+    assert.deepEqual(decision, { kind: 'retry' })
+    assert.equal(events[0].data.keyword, 'INVALID_REQUEST')
+  } finally {
+    host.dispose()
+  }
+}
+
+// Failure keyword retries are bounded and hand the failure to the normal path
+// once the budget is spent; an unmatched error still falls through untouched.
+async function keywordRetryOnFailureStopsAtLimitThenWaits() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'data_inspection_failed', autoRetryMax: 0 })
+  const { agent, events } = autoAgent()
+  const failure = { code: 'INVALID_REQUEST', message: '400 data_inspection_failed' }
+  try {
+    emitAttempt(host, agent, 'attempt-1', [])
+    assert.deepEqual(await host.finishListener(failedFinish(agent, 'attempt-1', failure).value, async () => undefined), { kind: 'retry' })
+    emitAttempt(host, agent, 'attempt-2', [])
+    assert.deepEqual(await host.finishListener(failedFinish(agent, 'attempt-2', failure).value, async () => undefined), { kind: 'retry' })
+    const retries = events.filter((event) => event.type === 'llm/retry').map((event) => event.data)
+    assert.equal(retries.length, 2)
+    assert.equal(retries[0].retryId, retries[1].retryId)
+    assert.deepEqual(retries.map((entry) => entry.retry), [1, 2])
+    // Budget spent: the third matching failure goes to the manual wait.
+    emitAttempt(host, agent, 'attempt-3', [])
+    const pending = host.finishListener(failedFinish(agent, 'attempt-3', failure).value, async () => undefined)
+    await settleThenRelease(host, agent, pending)
+    assert.equal(events.filter((event) => event.type === 'llm/retry').length, 2, 'no retry beyond the keyword budget')
+    assert.match(loggedText(host.logs), /keyword retries exhausted/)
+  } finally {
+    host.dispose()
+  }
+}
+
+async function unmatchedFailureStillHoldsForUser() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'data_inspection_failed', autoRetryMax: 0 })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', [])
+    const pending = host.finishListener(failedFinish(agent, 'attempt-1', { code: 'SERVER', message: 'HTTP 502' }).value, async () => undefined)
+    await settleThenRelease(host, agent, pending)
+    assert.equal(events.length, 0)
+  } finally {
+    host.dispose()
+  }
+}
+
+// A downstream retry decision wins over a keyword in the error body.
+async function downstreamRetryWinsOverFailureKeyword() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'data_inspection_failed' })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', [])
+    const decision = await host.finishListener(
+      failedFinish(agent, 'attempt-1', { code: 'INVALID_REQUEST', message: '400 data_inspection_failed' }).value,
+      async () => ({ kind: 'retry' }),
+    )
+    assert.deepEqual(decision, { kind: 'retry' })
+    assert.equal(events.length, 0)
+  } finally {
+    host.dispose()
+  }
+}
+
+// The keyword chain is shared by error and success matches in one step.
+async function keywordChainSpansFailureAndSuccessMatches() {
+  const host = mount({ keywordRetryMax: 3, keywordRetryKeywords: 'badword, data_inspection_failed', autoRetryMax: 0 })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('badword'))
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => undefined), { kind: 'retry' })
+    emitAttempt(host, agent, 'attempt-2', [])
+    assert.deepEqual(await host.finishListener(failedFinish(agent, 'attempt-2', { code: 'INVALID_REQUEST', message: '400 data_inspection_failed' }).value, async () => undefined), { kind: 'retry' })
+    emitAttempt(host, agent, 'attempt-3', textDeltas('still badword'))
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'attempt-3').value, async () => undefined), { kind: 'retry' })
+    const retries = events.filter((event) => event.type === 'llm/retry').map((event) => event.data)
+    assert.deepEqual(retries.map((entry) => entry.retry), [1, 2, 3])
+    assert.deepEqual(retries.map((entry) => entry.policyKey), ['model-request-retry:keyword', 'model-request-retry:keyword', 'model-request-retry:keyword'])
+    assert.equal(new Set(retries.map((entry) => entry.retryId)).size, 1, 'one chain keeps one retryId across success and failure matches')
+    assert.deepEqual(retries.map((entry) => entry.keyword), ['badword', 'data_inspection_failed', 'badword'])
+    assert.ok(retries.every((entry) => entry.request !== null && typeof entry.request === 'object' && Array.isArray(entry.request.messages)))
+  } finally {
+    host.dispose()
+  }
+}
+
+// One agent's chain shape: a failed attempt followed by the same error matches
+// a keyword consistently, and a different keyword on the next attempt keeps
+// the sequence valid across two matching failures.
+async function keywordChainContinuesFromFailureToSuccessWithoutDisposal() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'badword, data_inspection_failed', autoRetryMax: 0 })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'a1', [])
+    assert.deepEqual(await host.finishListener(failedFinish(agent, 'a1', { code: 'INVALID_REQUEST', message: '400 data_inspection_failed' }).value, async () => undefined), { kind: 'retry' })
+    emitAttempt(host, agent, 'a2', textDeltas('badword again'))
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'a2').value, async () => undefined), { kind: 'retry' })
+    const retries = events.filter((event) => event.type === 'llm/retry').map((event) => event.data)
+    assert.deepEqual(retries.map((entry) => [entry.retry, entry.keyword]), [[1, 'data_inspection_failed'], [2, 'badword']])
+    assert.equal(retries[0].retryId, retries[1].retryId)
+  } finally {
+    host.dispose()
+  }
+}
+
+// DSH 0.3 compatibility path: request-error has no attempt id; the request is
+// captured at the failure boundary and the error body still matches keywords.
+async function requestErrorKeywordRetryCapturesRequestAtFailure() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: 'data_inspection_failed', autoRetryMax: 0 })
+  const { header, messages, toolHistory } = outboundRequest()
+  const { agent, events } = autoAgent({ header, messages, toolHistory })
+  const payload = { agent, turn: 1, step: 1, provider: 'scnet', failure: { code: 'INVALID_REQUEST', message: '400 data_inspection_failed' } }
+  try {
+    assert.deepEqual(await host.listener(payload, async () => undefined), { kind: 'retry' })
+    assert.deepEqual(events.map((event) => event.type), ['llm/retry', 'llm/retry-started'])
+    assert.equal(events[0].data.keyword, 'data_inspection_failed')
+    assert.deepEqual(events[0].data.request.messages, messages)
+    assert.equal(events[0].data.provider, 'scnet')
   } finally {
     host.dispose()
   }
@@ -985,7 +1190,16 @@ const tests = [
   ['a keyword retry keeps huge requests complete', keywordRetryKeepsHugeRequestsComplete],
   ['a stream without a start frame captures on its first chunk', keywordRetryCapturesOnFirstChunkWithoutStartFrame],
   ['an unreadable request still schedules the keyword retry', keywordRetryRequestCaptureFailureStillRetries],
-  ['failed attempts never record keyword request content', failedAttemptsDoNotRecordKeywordRequests],
+  ['a partially readable request keeps the fields it can read', keywordRetryKeepsPartialSnapshotWhenOneAccessorFails],
+  ['a keyword in an error body retries and persists the request', keywordRetryMatchesErrorBodyAndPersistsRequest],
+  ['a failure snapshot survives the end frame before request-finish', keywordRetryFailureSurvivesEndFrameBeforeFinish],
+  ['a keyword matches the failure code text', keywordRetryMatchesFailureCodeText],
+  ['failure keyword retries stop at the limit and fall through to the manual wait', keywordRetryOnFailureStopsAtLimitThenWaits],
+  ['an unmatched failure still holds for the user', unmatchedFailureStillHoldsForUser],
+  ['a downstream retry wins over a failure keyword', downstreamRetryWinsOverFailureKeyword],
+  ['the keyword chain spans failure and success matches', keywordChainSpansFailureAndSuccessMatches],
+  ['a keyword chain continues from failure to success in one step', keywordChainContinuesFromFailureToSuccessWithoutDisposal],
+  ['request-error keyword retry captures the request at failure time', requestErrorKeywordRetryCapturesRequestAtFailure],
 ]
 
 for (const [name, run] of tests) {

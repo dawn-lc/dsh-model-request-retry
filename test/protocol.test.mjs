@@ -15,6 +15,7 @@ import {
   TURN_RETRY_TEXT,
   WAIT_REASONS,
   autoRetryCategory,
+  failureKeywordText,
   findKeyword,
   parseInvocation,
   parseKeywordList,
@@ -155,5 +156,19 @@ assert.equal(findKeyword('abc', []), null)
 assert.equal(findKeyword('abc', ''), null)
 assert.equal(findKeyword('abc', ['', '  ']), null)
 assert.equal(findKeyword(null, ['x']), null)
+// Failed attempts: the searchable error body is the code and message that
+// provider adapters fold the provider's error payload into.
+const inspectionFailure = { code: 'INVALID_REQUEST', message: '400 data: {"error":{"code":"data_inspection_failed","message":"Input text data may contain inappropriate content"}}' }
+assert.equal(findKeyword(failureKeywordText(inspectionFailure), ['data_inspection_failed']), 'data_inspection_failed', 'provider error payload keywords match')
+assert.equal(findKeyword(failureKeywordText(inspectionFailure), ['INVALID_REQUEST']), 'INVALID_REQUEST', 'the neutral failure code is searchable too')
+assert.equal(findKeyword(failureKeywordText(inspectionFailure), ['inappropriate CONTENT']), 'inappropriate CONTENT', 'failure matching is case-insensitive')
+assert.ok(failureKeywordText(inspectionFailure).includes(inspectionFailure.message))
+assert.ok(failureKeywordText(inspectionFailure).includes(inspectionFailure.code))
+assert.equal(failureKeywordText(null), '')
+assert.equal(failureKeywordText(undefined), '')
+assert.equal(failureKeywordText('plain'), '')
+assert.equal(failureKeywordText({}), '')
+assert.equal(failureKeywordText({ code: '', message: '' }), '')
+assert.equal(failureKeywordText({ message: 'only message' }), 'only message')
 
 console.log('protocol: all tests passed')

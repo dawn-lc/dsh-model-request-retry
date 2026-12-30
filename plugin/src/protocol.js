@@ -205,6 +205,24 @@ export function findKeyword(text, keywords) {
   return null
 }
 
+/**
+ * Text scanned for keyword retries when an attempt failed: the failure code
+ * and message. Provider adapters fold the provider's error payload into the
+ * message (for example `400 data: {"error":{"code":"data_inspection_failed",...}}`),
+ * so configured keywords match error responses as well as successful text.
+ * @param failure - terminal failure from the request-finish/request-error payload.
+ * @returns the searchable text, or an empty string when there is none.
+ */
+export function failureKeywordText(failure) {
+  if (failure === null || typeof failure !== 'object') return ''
+  const parts = []
+  for (const field of ['code', 'message']) {
+    const value = failure[field]
+    if (typeof value === 'string' && value !== '') parts.push(value)
+  }
+  return parts.join('\n')
+}
+
 /** Failure codes that describe a connection or transient provider condition. */
 const NETWORK_RETRY_CODES = new Set([
   'TRANSPORT',
