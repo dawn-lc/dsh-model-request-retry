@@ -524,7 +524,10 @@ const errorOf = (tree, key) => collect(tree, (node) => node.props.id === 'dsh-mr
 function mountSettings(snapshotOverrides = {}, t = translate) {
   let snapshot = {
     status: 'ready',
-    value: { timeoutMs: 0, autoRetryMax: 3, autoRetryInitialDelayMs: 1_000, autoRetryMaxDelayMs: 8_000 },
+    value: {
+      timeoutMs: 0, autoRetryMax: 3, autoRetryInitialDelayMs: 1_000, autoRetryMaxDelayMs: 8_000,
+      keywordRetryMax: 1, keywordRetryKeywords: '',
+    },
     base: undefined,
     user: undefined,
     revision: 1,
@@ -558,25 +561,28 @@ async function flush() {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-// The ready card is the compact pre-migration layout: heading and intro, four
-// label-left / input-right rows, and the auto-save footer. The four controls
-// are DSH's shared Input primitive, with no plugin-owned buttons or form chrome.
+// The ready card is the compact layout: heading and intro, five numeric
+// label-left / input-right rows, one keyword text row, and the auto-save
+// footer. Every control is DSH's shared Input primitive, with no plugin-owned
+// buttons or form chrome.
 const card = mountSettings()
 const ready = card.render()
 const inputs = inputsOf(ready)
-assert.equal(inputs.length, 4)
+assert.equal(inputs.length, 6)
 assert.deepEqual(inputs.map((node) => node.props['data-model-request-retry-setting']), [
-  'timeoutMs', 'autoRetryMax', 'autoRetryInitialDelayMs', 'autoRetryMaxDelayMs',
+  'timeoutMs', 'autoRetryMax', 'autoRetryInitialDelayMs', 'autoRetryMaxDelayMs', 'keywordRetryMax', 'keywordRetryKeywords',
 ])
 assert.deepEqual(inputs.map((node) => node.props.id), [
   'dsh-mrr-setting-timeoutMs', 'dsh-mrr-setting-autoRetryMax',
   'dsh-mrr-setting-autoRetryInitialDelayMs', 'dsh-mrr-setting-autoRetryMaxDelayMs',
+  'dsh-mrr-setting-keywordRetryMax', 'dsh-mrr-setting-keywordRetryKeywords',
 ])
-assert.deepEqual(inputs.map((node) => node.props.value), ['0', '3', '1000', '8000'])
-assert.deepEqual(inputs.map((node) => node.props.min), [0, 0, 0, 0])
-assert.deepEqual(inputs.map((node) => node.props.max), [3_600_000, 10, 600_000, 600_000])
-assert.deepEqual(inputs.map((node) => node.props.step), [1_000, 1, 100, 100])
-for (const input of inputs) {
+assert.deepEqual(inputs.map((node) => node.props.value), ['0', '3', '1000', '8000', '1', ''])
+const numericInputs = inputs.slice(0, 5)
+assert.deepEqual(numericInputs.map((node) => node.props.min), [0, 0, 0, 0, 0])
+assert.deepEqual(numericInputs.map((node) => node.props.max), [3_600_000, 10, 600_000, 600_000, 10])
+assert.deepEqual(numericInputs.map((node) => node.props.step), [1_000, 1, 100, 100, 1])
+for (const input of numericInputs) {
   assert.equal(input.props.type, 'text')
   assert.equal(input.props.inputMode, 'numeric')
   assert.equal(input.props.autoComplete, 'off')
@@ -587,12 +593,26 @@ for (const input of inputs) {
   assert.equal(input.props.style, undefined)
   const classes = input.props.className.split(' ')
   assert.ok(classes.includes('dsh-mrr-input'))
+  assert.ok(!classes.includes('dsh-mrr-input-keywords'))
   assert.ok(!classes.includes('dsh-mrr-input-invalid'))
   assert.ok(!classes.includes('dsh-mrr-input-disabled'))
 }
+// The keyword list is a single-line native Input: left-aligned, wider, with a
+// placeholder explaining the comma-separated, case-insensitive format.
+const keywordInputNode = inputOf(ready, 'keywordRetryKeywords')
+assert.equal(keywordInputNode.props.type, 'text')
+assert.equal(keywordInputNode.props.inputMode, undefined)
+assert.equal(keywordInputNode.props.autoComplete, 'off')
+assert.equal(keywordInputNode.props.spellCheck, false)
+assert.equal(keywordInputNode.props.disabled, false)
+assert.equal(keywordInputNode.props.placeholder, 'Separate keywords with commas (case-insensitive)')
+assert.equal(keywordInputNode.props['aria-invalid'], undefined)
+assert.equal(keywordInputNode.props['aria-describedby'], undefined)
+assert.equal(keywordInputNode.props.style, undefined)
+assert.deepEqual(keywordInputNode.props.className.split(' ').sort(), ['dsh-mrr-input', 'dsh-mrr-input-keywords'])
 const labels = labelsOf(ready)
 assert.deepEqual(labels.map((node) => textOf(node)), [
-  'Wait for the user (ms)', 'Automatic retries', 'First delay (ms)', 'Max delay (ms)',
+  'Wait for the user (ms)', 'Automatic retries', 'First delay (ms)', 'Max delay (ms)', 'Keyword retries', 'Retry keywords',
 ])
 assert.deepEqual(labels.map((node) => node.props.htmlFor), inputs.map((node) => node.props.id))
 for (let index = 0; index < labels.length; index += 1) {
@@ -610,6 +630,8 @@ const readyStyles = styleNodesOf(ready)
 assert.equal(readyStyles.length, 1)
 assert.ok(readyStyles[0].children.includes('.dsh-mrr-input{box-sizing:border-box;flex:none;width:118px}'))
 assert.ok(readyStyles[0].children.includes('.dsh-mrr-input input{text-align:right;font-variant-numeric:tabular-nums}'))
+assert.ok(readyStyles[0].children.includes('.dsh-mrr-input-keywords{box-sizing:border-box;flex:0 1 320px;width:320px;min-width:0;max-width:60%}'))
+assert.ok(readyStyles[0].children.includes('.dsh-mrr-input-keywords input{text-align:left}'))
 for (const node of collect(ready, () => true)) assert.equal(node.props.style, undefined, 'no inline style object')
 const readyFoot = footOf(ready)
 assert.equal(readyFoot.props.role, 'status')
@@ -619,11 +641,11 @@ assert.match(textOf(readyFoot), /Changes save automatically/)
 
 // Missing snapshot values fall back to the schema defaults; explicit zeros are
 // preserved rather than treated as absent.
-assert.deepEqual(inputsOf(mountSettings({ value: {} }).render()).map((node) => node.props.value), ['0', '3', '1000', '8000'])
+assert.deepEqual(inputsOf(mountSettings({ value: {} }).render()).map((node) => node.props.value), ['0', '3', '1000', '8000', '1', ''])
 assert.deepEqual(
-  inputsOf(mountSettings({ value: { timeoutMs: 0, autoRetryMax: 0, autoRetryInitialDelayMs: 0, autoRetryMaxDelayMs: 0 } }).render())
+  inputsOf(mountSettings({ value: { timeoutMs: 0, autoRetryMax: 0, autoRetryInitialDelayMs: 0, autoRetryMaxDelayMs: 0, keywordRetryMax: 0, keywordRetryKeywords: '' } }).render())
     .map((node) => node.props.value),
-  ['0', '0', '0', '0'],
+  ['0', '0', '0', '0', '0', ''],
 )
 
 // Loading and unavailable namespaces keep the heading and show a status line
@@ -705,6 +727,69 @@ unchangedTree = unchanged.render()
 assert.equal(unchanged.state.mutations.length, 0)
 assert.equal(inputOf(unchangedTree, 'autoRetryMax').props.value, '3')
 assert.match(textOf(footOf(unchangedTree)), /Changes save automatically/)
+
+// The keyword list saves trimmed text on blur. An unchanged draft writes
+// nothing and restores the stored text; Escape discards the draft; clearing
+// the field saves an empty string, which disables keyword retries.
+const keywordsCase = mountSettings()
+let kwTree = keywordsCase.render()
+assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, '')
+inputOf(kwTree, 'keywordRetryKeywords').props.onChange({ target: { value: '  badword, 无法回答  ' } })
+kwTree = keywordsCase.render()
+assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, '  badword, 无法回答  ')
+assert.match(textOf(footOf(kwTree)), /Changes save automatically/)
+inputOf(kwTree, 'keywordRetryKeywords').props.onBlur()
+const kwSaving = keywordsCase.render()
+assert.match(textOf(footOf(kwSaving)), /Saving…/)
+assert.equal(inputOf(kwSaving, 'keywordRetryKeywords').props.disabled, true)
+assert.ok(inputOf(kwSaving, 'keywordRetryKeywords').props.className.split(' ').includes('dsh-mrr-input-disabled'))
+assert.equal(keywordsCase.state.mutations.length, 1)
+assert.deepEqual(keywordsCase.state.mutations[0], { op: 'set', path: ['keywordRetryKeywords'], value: 'badword, 无法回答' })
+await flush()
+kwTree = keywordsCase.render()
+assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, 'badword, 无法回答')
+assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.disabled, false)
+assert.equal(textOf(footOf(kwTree)), 'Saved')
+assert.equal(keywordsCase.getSnapshot().value.keywordRetryKeywords, 'badword, 无法回答')
+assert.equal(errorOf(kwTree, 'keywordRetryKeywords'), undefined)
+// Changing the number of keyword retries saves independently.
+inputOf(kwTree, 'keywordRetryMax').props.onChange({ target: { value: '4' } })
+kwTree = keywordsCase.render()
+inputOf(kwTree, 'keywordRetryMax').props.onBlur()
+await flush()
+kwTree = keywordsCase.render()
+assert.equal(keywordsCase.state.mutations.length, 2)
+assert.deepEqual(keywordsCase.state.mutations[1], { op: 'set', path: ['keywordRetryMax'], value: 4 })
+assert.equal(inputOf(kwTree, 'keywordRetryMax').props.value, '4')
+assert.equal(textOf(footOf(kwTree)), 'Saved')
+// Unchanged after trimming performs no write and restores the stored text.
+inputOf(kwTree, 'keywordRetryKeywords').props.onChange({ target: { value: ' badword, 无法回答 ' } })
+kwTree = keywordsCase.render()
+inputOf(kwTree, 'keywordRetryKeywords').props.onBlur()
+await flush()
+kwTree = keywordsCase.render()
+assert.equal(keywordsCase.state.mutations.length, 2)
+assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, 'badword, 无法回答')
+assert.match(textOf(footOf(kwTree)), /Changes save automatically/)
+// Escape discards a keyword draft and never writes.
+inputOf(kwTree, 'keywordRetryKeywords').props.onChange({ target: { value: 'temporary keyword' } })
+kwTree = keywordsCase.render()
+let kwEscPrevented = false
+inputOf(kwTree, 'keywordRetryKeywords').props.onKeyDown({ key: 'Escape', preventDefault() { kwEscPrevented = true } })
+assert.equal(kwEscPrevented, true)
+kwTree = keywordsCase.render()
+assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, 'badword, 无法回答')
+assert.equal(keywordsCase.state.mutations.length, 2)
+// A whitespace-only draft clears the list (empty keywords disable the feature).
+inputOf(kwTree, 'keywordRetryKeywords').props.onChange({ target: { value: '   ' } })
+kwTree = keywordsCase.render()
+inputOf(kwTree, 'keywordRetryKeywords').props.onBlur()
+await flush()
+kwTree = keywordsCase.render()
+assert.equal(keywordsCase.state.mutations.length, 3)
+assert.deepEqual(keywordsCase.state.mutations[2], { op: 'set', path: ['keywordRetryKeywords'], value: '' })
+assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, '')
+assert.equal(textOf(footOf(kwTree)), 'Saved')
 
 // An out-of-range draft stays visible with inline feedback, marks the native
 // wrapper invalid, and performs no write. Focus clears the error; Escape
@@ -798,6 +883,11 @@ const validationCases = [
   ['autoRetryInitialDelayMs', '600001', false],
   ['autoRetryMaxDelayMs', '0', true, 0],
   ['autoRetryMaxDelayMs', '600001', false],
+  ['keywordRetryMax', '0', true, 0],
+  ['keywordRetryMax', '10', true, 10],
+  ['keywordRetryMax', '11', false],
+  ['keywordRetryMax', '-1', false],
+  ['keywordRetryMax', '1.5', false],
 ]
 for (const [field, text, accepted, applied] of validationCases) {
   const validation = mountSettings()
@@ -879,6 +969,156 @@ assert.match(textOf(zhTree), /重试设置/)
 assert.match(textOf(zhTree), /更改会自动保存并立即生效/)
 assert.equal(textOf(footOf(zhTree)), '更改会自动保存并立即生效，无需重启。')
 assert.equal(labelsOf(zhTree)[0].props.htmlFor, 'dsh-mrr-setting-timeoutMs')
+assert.deepEqual(labelsOf(zhTree).slice(4).map((node) => textOf(node)), ['关键词重试次数', '关键词列表'])
+assert.equal(inputOf(zhTree, 'keywordRetryKeywords').props.placeholder, '多个关键词用逗号分隔（不区分大小写）')
+
+// --- Keyword-retry request row ---------------------------------------------
+// Each keyword-triggered retry also carries the canonical request the Host
+// captured when the triggering attempt started. A second Conversation
+// Definition turns that durable llm/retry data into a row that shows the
+// request verbatim through DSH's own DisclosureRow and CodeBlock primitives.
+const requestDefinition = rendered.definitionByKind['model-request-retry-request']
+assert.ok(requestDefinition, 'the keyword request row registers its own Definition')
+assert.equal(requestDefinition.kind, 'model-request-retry-request')
+assert.equal(requestDefinition.target, 'chat')
+assert.equal(rendered.definitions.length, 2)
+assert.equal(rendered.definitions[0].kind, 'model-request-retry')
+const requestSlot = rendered.chatNodes['model-request-retry-request']
+assert.ok(requestSlot, 'the keyword request row registers under its own kind')
+assert.equal(requestSlot.options.name, 'conversation.chat.node')
+assert.equal(requestSlot.options.key, 'model-request-retry-request')
+assert.equal(requestSlot.options.locale, 'model-request-retry')
+assert.equal(typeof requestSlot.component, 'function')
+assert.equal(requestSlot.options.inject, undefined, 'the request row needs no Host command bridge')
+assert.equal(captured.slot.component === requestSlot.component, false, 'the failure row stays the first renderer')
+
+const sampleRequest = {
+  provider: 'scnet',
+  model: 'deepseek-chat',
+  messages: [
+    { role: 'system', content: [{ type: 'text', text: 'You are DSH.\nKeep answers short.' }] },
+    { role: 'user', content: [{ type: 'text', text: 'hello' }] },
+  ],
+  tools: [{ name: 'read_file', description: 'Read a file' }],
+  toolHistory: { active: [] },
+  sessionId: 'session-1',
+}
+const retryEvent = {
+  type: 'llm/retry',
+  seq: 41,
+  time: 1,
+  data: {
+    policyKey: 'model-request-retry:keyword',
+    turn: 2,
+    step: 3,
+    retry: 1,
+    maxRetries: 2,
+    keyword: 'ERROR',
+    request: sampleRequest,
+  },
+}
+assert.equal(requestDefinition.match({ type: 'llm/retry', data: { ...retryEvent.data, policyKey: 'model-request-retry:auto' } }), null, 'auto retries have no request row')
+assert.equal(requestDefinition.match({ type: 'llm/retry', data: { policyKey: 'model-request-retry:keyword' } }), null, 'a retry without a captured request is ignored')
+assert.equal(requestDefinition.match({ type: 'assistant/message', data: retryEvent.data }), null)
+assert.equal(requestDefinition.match({ type: 'llm/retry', data: null }), null)
+assert.equal(requestDefinition.match(null), null)
+const requestMatch = requestDefinition.match(retryEvent)
+same(requestMatch, { id: 'request:41', role: 'start' })
+const requestState = requestDefinition.start({}, { event: retryEvent, location: { kind: 'turn' } })
+same(requestState, { seq: 41, turn: 2, retry: 1, maxRetries: 2, keyword: 'ERROR', request: sampleRequest })
+const requestViewNode = requestDefinition.buildViewNode({
+  key: 'retry-request-key',
+  id: requestMatch.id,
+  state: requestState,
+  start: { event: retryEvent, location: { kind: 'turn' } },
+  matches: [{ event: retryEvent, location: { kind: 'turn' } }],
+})
+assert.equal(requestViewNode.key, 'retry-request-key')
+assert.equal(requestViewNode.kind, 'model-request-retry-request')
+assert.equal(requestViewNode.id, 'request:41')
+assert.equal(requestViewNode.target, 'chat')
+assert.equal(requestViewNode.anchorSeq, 41)
+assert.equal(requestViewNode.visibility, 'visible')
+assert.equal(requestViewNode.groupTree, 'turn')
+same(requestViewNode.data, { turn: 2, retry: 1, maxRetries: 2, keyword: 'ERROR', request: sampleRequest })
+assert.equal(requestDefinition.buildViewNode({ key: 'x', id: 'y', state: undefined, matches: [] }), null)
+
+const RequestRow = requestSlot.component
+function renderRequestRow({ visibility = 'visible', data = requestViewNode.data, open = true, t = translate } = {}) {
+  hookState.index = 0
+  hookState.values = [open]
+  return RequestRow({ node: { visibility, data }, t })
+}
+
+const requestTree = renderRequestRow()
+assert.equal(requestTree.type, 'div')
+assert.equal(requestTree.props.className, 'dsh-mrr-request')
+const requestStyle = requestTree.children.flat(Infinity)[0]
+assert.equal(requestStyle.type, 'style', 'the request row carries the scoped sheet')
+for (const rule of ['.dsh-mrr-request{', '.dsh-mrr-request-disclosure{', '.dsh-mrr-request-icon{', '.dsh-mrr-request-code{']) {
+  assert.ok(requestStyle.children.includes(rule), 'request stylesheet includes ' + rule)
+}
+const disclosures = collect(requestTree, (node) => node.type === primitivesStub.DisclosureRow)
+assert.equal(disclosures.length, 1)
+const disclosure = disclosures[0]
+assert.equal(disclosure.props.open, true, 'the captured request is shown by default')
+assert.equal(disclosure.props.expandable, true)
+assert.equal(disclosure.props.expandOnRowClick, true)
+assert.equal(disclosure.props.className, 'dsh-mrr-request-disclosure')
+assert.equal(typeof disclosure.props.onToggle, 'function')
+assert.match(disclosure.props.title, /Content sent to the model/)
+assert.match(disclosure.props.title, /Matched keyword: ERROR/)
+assert.match(disclosure.props.title, /Retry 1\/2/)
+assert.match(disclosure.props.title, /Messages: 2/)
+assert.match(disclosure.props.title, /Tools: 1/)
+assert.match(disclosure.props.title, /Hide request content/)
+const codes = collect(requestTree, (node) => node.type === primitivesStub.CodeBlock)
+assert.equal(codes.length, 1)
+assert.equal(codes[0].props.code, JSON.stringify(sampleRequest, null, 2), 'every captured field is rendered verbatim')
+assert.equal(codes[0].props.lang, 'json')
+assert.equal(codes[0].props.copyLabel, 'Copy')
+assert.equal(codes[0].props.copiedLabel, 'Copied')
+assert.equal(codes[0].props.className, 'dsh-mrr-request-code')
+assert.ok(disclosure.children.flat(Infinity).includes(codes[0]), 'the code block lives inside the disclosure')
+
+// Collapsing hides the code block until the row is opened again.
+hookState.index = 0
+hookState.values = [true]
+const interactive = RequestRow({ node: { visibility: 'visible', data: requestViewNode.data }, t: translate })
+collect(interactive, (node) => node.type === primitivesStub.DisclosureRow)[0].props.onToggle()
+assert.equal(hookState.values[0], false)
+hookState.index = 0
+const collapsed = RequestRow({ node: { visibility: 'visible', data: requestViewNode.data }, t: translate })
+assert.equal(collect(collapsed, (node) => node.type === primitivesStub.CodeBlock).length, 0)
+assert.match(collect(collapsed, (node) => node.type === primitivesStub.DisclosureRow)[0].props.title, /Show request content/)
+
+// A very large request is serialized and shown in full; nothing is sampled,
+// shortened, or hidden behind a height cap.
+const hugeText = 'BEGIN-' + 'x'.repeat(300_000) + '-END'
+const hugeRequest = {
+  ...sampleRequest,
+  messages: [{ role: 'user', content: [{ type: 'text', text: hugeText }] }, ...sampleRequest.messages],
+}
+const hugeTree = renderRequestRow({ data: { ...requestViewNode.data, request: hugeRequest } })
+const hugeCode = collect(hugeTree, (node) => node.type === primitivesStub.CodeBlock)[0].props.code
+assert.equal(hugeCode, JSON.stringify(hugeRequest, null, 2))
+assert.ok(hugeCode.includes(hugeText), 'the complete huge request text is rendered')
+assert.ok(hugeCode.startsWith('{\n') && hugeCode.endsWith('\n}'))
+
+// Hidden nodes and nodes without a request render nothing.
+assert.equal(renderRequestRow({ visibility: 'hidden' }), null)
+assert.equal(renderRequestRow({ data: { ...requestViewNode.data, request: undefined } }), null)
+assert.equal(renderRequestRow({ data: null }), null)
+
+// The row speaks the active locale.
+const zhRequestTree = renderRequestRow({ t: zh })
+const zhRequestTitle = collect(zhRequestTree, (node) => node.type === primitivesStub.DisclosureRow)[0].props.title
+assert.match(zhRequestTitle, /实际发送给模型的内容/)
+assert.match(zhRequestTitle, /命中关键词: ERROR/)
+assert.match(zhRequestTitle, /重试 1\/2/)
+assert.match(zhRequestTitle, /消息数: 2/)
+assert.match(zhRequestTitle, /收起请求内容/)
+assert.equal(collect(zhRequestTree, (node) => node.type === primitivesStub.CodeBlock)[0].props.copyLabel, '复制')
 
 // The bundle resolves DSH primitives through the loader and renders no native
 // hand-drawn controls or inline style objects; its only style element is the

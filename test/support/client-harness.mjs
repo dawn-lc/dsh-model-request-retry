@@ -14,6 +14,8 @@ import vm from 'node:vm'
 export function makePrimitivesStub() {
   return {
     Button: function Button() {},
+    CodeBlock: function CodeBlock() {},
+    DisclosureRow: function DisclosureRow() {},
     FailureNotice: function FailureNotice() {},
     Input: function Input() {},
   }
@@ -72,7 +74,7 @@ export function loadClient(reactOverride, primitivesOverride) {
  * @param {object} [sessions] - sessions service override.
  */
 export function mountClient(plugin, sessions) {
-  const captured = { calls: [], slots: {}, formMutations: [] }
+  const captured = { calls: [], slots: {}, chatNodes: {}, definitions: [], definitionByKind: {}, formMutations: [] }
   const formSubscribers = new Set()
   const formSnapshot = {
     status: 'ready',
@@ -119,10 +121,12 @@ export function mountClient(plugin, sessions) {
     },
     uiConversation: {
       events: {
-        register(definition) {
-          captured.definition = definition
-          return () => {}
-        },
+            register(definition) {
+              captured.definitions.push(definition)
+              if (captured.definition === undefined) captured.definition = definition
+              captured.definitionByKind[definition.kind] = definition
+              return () => {}
+            },
       },
     },
     inject(deps, callback) {
@@ -145,13 +149,14 @@ export function mountClient(plugin, sessions) {
     slots: {
       inject(key, callback) {
         assert.ok(key === 'conversation.chat.node' || key === 'plugins.bundle.config')
-        captured.slots[key] = captured.slots[key] ?? []
-        captured.slots[key].push(key)
         callback()
       },
       register(options, component) {
         captured.slots[options.name] = { options, component }
-        if (options.name === 'conversation.chat.node') captured.slot = { options, component }
+        if (options.name === 'conversation.chat.node') {
+          captured.chatNodes[options.key] = { options, component }
+          if (captured.slot === undefined) captured.slot = { options, component }
+        }
         return () => {}
       },
     },

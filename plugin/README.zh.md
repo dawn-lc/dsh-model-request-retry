@@ -7,7 +7,7 @@
 | 字段 | 值 |
 |---|---|
 | 名称 | `dsh-model-request-retry` |
-| 版本 | `3.0.3` |
+| 版本 | `3.1.0` |
 | DSH | `^0.4.0-rc.1` |
 | 分发方式 | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
 | 许可 | 原创部分为 [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可）；图标另含 ISC 与 MIT 部分 |
@@ -16,17 +16,29 @@ bundle 通过 `cordis.patch.yml` 插入一行 Host 配置，并通过 `dsh.clien
 
 ## 组成
 
-Host 半部分（`index.js`）在 DSH 0.4 监听 `agent/request-finish`，在 DSH 0.3 保留 `agent/request-error`，都在内置重试策略之后运行。成功的 `request-finish` 直接透传，只有 `error`/`aborted` 结束才可能被处理。内置策略放弃后，插件对符合条件的网络/瞬时错误和请求参数错误再自动重试最多 `autoRetryMax` 次，并带退避；这些重试写入官方 `llm/retry` / `llm/retry-started` 事件，内置重试行因此会显示进度。次数用尽后，终态失败才保持打开，等用户决定。重试返回 `{ kind: 'retry' }`，Agent 循环在同一个打开的 turn 内重跑该 step；放弃则释放 turn。
+Host 半部分（`index.js`）在 DSH 0.4 监听 `agent/request-finish`，在 DSH 0.3 保留 `agent/request-error`，都在内置重试策略之后运行。`error`/`aborted` 结束走下面的失败路径。成功的 `request-finish` 先运行下游 waterfall，下游没有要求重试时，插件检查响应正文是否包含配置的关键词，并可能重跑同一 step（见 **关键词重试**）。内置策略放弃后，插件对符合条件的网络/瞬时错误和请求参数错误再自动重试最多 `autoRetryMax` 次，并带退避；这些重试写入官方 `llm/retry` / `llm/retry-started` 事件，内置重试行因此会显示进度。次数用尽后，终态失败才保持打开，等用户决定。重试返回 `{ kind: 'retry' }`，Agent 循环在同一个打开的 turn 内重跑该 step；放弃则释放 turn。
 
 自动重试不包含计费/配额、凭据/鉴权、内容审核、上下文溢出和配置/模型选择错误；这些直接进入手动行。`510` 或非内容审核的 `INVALID_REQUEST` 属于请求参数错误，会自动重试；内容审核类 `400` 不会。
 
+### 关键词重试
+
+当 `keywordRetryKeywords` 非空且 `keywordRetryMax` 至少为 1 时，一次**成功**的请求如果可见响应正文包含任一配置的关键词，该次响应会被丢弃并重新发送同一请求，最多重试 `keywordRetryMax` 次。计数按 turn/step 归属，与 `autoRetryMax` 相互独立。
+
+- 响应正文指 assistant 的可见文本块，来自 `agent/assistant-stream` 的 `text-delta` 流（仅有 `block-end` 文本块时也会兜底收集）；推理/思考块、tool-call 参数和工具输出不在扫描范围内。匹配是大小写不敏感的整段子串匹配，因此跨行也能命中，中文无需词边界。
+- 关键词可用英文逗号、分号、中文 `，；、` 或换行分隔；两侧空白会被去除，仅大小写不同的重复项会合并，最多保留 100 个关键词 / 4000 字符。
+- 关键词触发的重试会以自己的 policyKey `model-request-retry:keyword` 写入官方 `llm/retry` / `llm/retry-started` 事件，`delayMs: 0`（立即重试），并使用中性失败码 `KEYWORD_MATCH`。因此 Chat 会显示内置重试行和 `retry/max` 进度。持久化原因不会回显响应正文，日志也不会打印响应正文或关键词。
+- **为排查问题显示实际发出的请求。** 安排关键词重试时，该条 `llm/retry` 事件还会携带 `keyword`（命中的关键词，保留配置里的写法）和 `request`：DSH 为产生命中响应的那次尝试构建的规范请求。Host 在 `agent/assistant-stream` 的 `start` 帧到达时 —— 此时 `buildRequest()` 已记录请求头、追加 developer 消息并派生边界消息 —— 从会话读取 `session.requestHeader()`（`config`、`adapterDefaults`、`tools`）、`session.deriveMessages()`、`session.toolHistory()` 和 `session.id`。这正是传给 provider adapter 的对象 `{ ...config, messages, toolHistory, tools?, sessionId }`（不含中止信号）。快照持有会话自己的冻结值，只有关键词真正触发重试时才序列化；不截断、不采样，请求再大也完整保留。如果会话状态读不到，重试仍会进行，只是不带 `request`。其他重试策略和失败尝试从不记录请求。
+- Client 注册第二个 Conversation Definition（kind `model-request-retry-request`），只匹配带关键词 policyKey 且含 `request` 字段的 `llm/retry` 事件。每次这样的重试都会得到一行 **实际发送给模型的内容**：命中关键词、重试序号、消息数/工具数，以及用 DSH 原生 `DisclosureRow` 与 `CodeBlock`（带复制按钮）渲染的完整请求 JSON。该行默认展开，可收起再展开，刷新、重开或 fork 后会从持久化的会话日志重建。由于快照保存在会话日志里，触发一次关键词重试会把请求的完整大小写入该会话；只有关键词真正触发重试时才会产生这份开销。
+- 同一 step 的关键词重试链共用一个 `retryId`。链中若发生失败，交由正常失败路径（`autoRetryMax` / 手动行）处理；同一 step 之后若再次成功且仍命中关键词，会继续这条关键词链直到上限。
+- `keywordRetryMax` 次关键词重试用尽后，该响应会被接受。没有命中任何关键词的响应会清空本 step 的关键词链。`keywordRetryKeywords` 为空或 `keywordRetryMax` 为 `0` 时完全关闭关键词重试。下游（例如内置策略）返回的 `retry` 决策优先，且不计入关键词重试次数。
+
 `/retry-model` 命令负责把 Client 行接到 Host。没有打开的 step 时，它用 `Agent.followup()` 发一条简短用户消息，从现有历史开新 turn。子会话已经不在运行时返回明确错误。
 
-Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Definition，并在 `conversation.chat.node` 下以 `model-request-retry` 为 key 注册渲染器。失败信息来自持久的 `assistant/attempt` 流和 `turn/end.reason.error`，不新增 Session 事件类型。八种语言的运行时字典也在这个文件里。
+Client 半部分（`client.js`）在 `conversation.chat.node` 下注册两个 Conversation Definition 及其渲染器：按 turn 键控的失败行（key `model-request-retry`，失败信息来自持久的 `assistant/attempt` 流和 `turn/end.reason.error`），以及关键词请求面板（key `model-request-retry-request`，读取关键词策略 `llm/retry` 事件上的 `request` 与 `keyword` 字段）。不新增 Session 事件类型。八种语言的运行时字典也在这个文件里。
 
 ## 设置卡片
 
-四个字段在 Host Config schema 中声明为 `.volatile()`，通过 DSH `configForms` 实时编辑。Client 用 `configForms.get('model-request-retry')` 取得表单，用 `configForms.whileServed()` 等待 namespace，再注册以 `dsh-model-request-retry` 为 key 的 `plugins.bundle.config` 卡片。卡片出现在 **Plugins** > **dsh-model-request-retry** > **设置** 页面。控件是经由 baseline 模块表解析到的 DSH 共享界面原语——`require('@deepseek-ai/dsh-client-ui-primitives/client')` 提供四个数字输入使用的 `Input`（以及失败行使用的 `FailureNotice` 与 `Button`）——因此原生 32px 高度、圆角、边框、背景和焦点边框都来自 DSH 自己的 `Input` 样式。卡片恢复改造前的紧凑布局：**重试设置** 标题与说明、四行标签在左 / 右侧 118px 数字右对齐输入框，以及底部自动保存提示。一小段作用域样式（仅 `dsh-mrr-*` 类名、仅 DSW token）只负责布局和状态辅助：`Input` 外层 wrapper 固定为 118px，内部原生 input 数字右对齐并使用等宽数字，非法态将 wrapper 边框映射为 `--dsw-alias-state-error-primary`，禁用态映射为 0.5 透明度。排版遵循统一的用户插件设置页风格：容器 max-width 960px、上下 padding 4px；标题 16/600/24；导语 13/20 secondary；行标签 14/22 primary；两栏行 gap 24px、上下 padding 10px（≤520px 时 gap 14px）；页脚与状态文案 12/18 tertiary，错误态使用 `--dsw-alias-state-error-primary`。每个字段在失焦或按 `Enter` 时通过 `configForm.set` 自动保存，按 `Esc` 放弃草稿；不合法或超出范围的输入（包括空草稿）会就地提示且不写入任何内容；写入成功显示**已保存**，写入被拒绝或失败时保留上一个有效值、保留草稿供修正并提示**保存失败**。缺少 `configForms` 服务时卡片直接不显示。
+六个字段在 Host Config schema 中声明为 `.volatile()`，通过 DSH `configForms` 实时编辑。Client 用 `configForms.get('model-request-retry')` 取得表单，用 `configForms.whileServed()` 等待 namespace，再注册以 `dsh-model-request-retry` 为 key 的 `plugins.bundle.config` 卡片。卡片出现在 **Plugins** > **dsh-model-request-retry** > **设置** 页面。控件是经由 baseline 模块表解析到的 DSH 共享界面原语——`require('@deepseek-ai/dsh-client-ui-primitives/client')` 提供五个数字输入和关键词文本输入使用的 `Input`（以及失败行使用的 `FailureNotice` 与 `Button`）——因此原生 32px 高度、圆角、边框、背景和焦点边框都来自 DSH 自己的 `Input` 样式。卡片保持紧凑布局：**重试设置** 标题与说明、五行标签在左 / 右侧 118px 数字右对齐输入框、一行关键词列表（左对齐文本 `Input`，最宽 320px 且不超过行的 60%，窄卡片时收缩；占位文案说明用逗号分隔、不区分大小写），以及底部自动保存提示。一小段作用域样式（仅 `dsh-mrr-*` 类名、仅 DSW token）只负责布局和状态辅助：数字 `Input` 外层 wrapper 固定为 118px、内部原生 input 数字右对齐并使用等宽数字；关键词 `Input` wrapper 加宽、内部原生 input 左对齐；非法态将 wrapper 边框映射为 `--dsw-alias-state-error-primary`，禁用态映射为 0.5 透明度。排版遵循统一的用户插件设置页风格：容器 max-width 960px、上下 padding 4px；标题 16/600/24；导语 13/20 secondary；行标签 14/22 primary；两栏行 gap 24px、上下 padding 10px（≤520px 时 gap 14px）；页脚与状态文案 12/18 tertiary，错误态使用 `--dsw-alias-state-error-primary`。每个字段在失焦或按 `Enter` 时通过 `configForm.set` 自动保存，按 `Esc` 放弃草稿；数字字段只接受范围内的整数，不合法或超出范围的输入（包括空草稿）会就地提示且不写入任何内容；关键词列表接受任意文本：保存前去除两侧空白，内容未变（trim 后相同）不写入并恢复为已保存文本，清空则保存空字符串（关闭关键词重试）；写入成功显示**已保存**，写入被拒绝或失败时保留上一个有效值、保留草稿供修正并提示**保存失败**。缺少 `configForms` 服务时卡片直接不显示。
 
 ## 配置
 
@@ -38,9 +50,13 @@ Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Def
     autoRetryMax: 3
     autoRetryInitialDelayMs: 1000
     autoRetryMaxDelayMs: 8000
+    keywordRetryMax: 1
+    keywordRetryKeywords: ''
 ```
 
-`timeoutMs: 0` 表示等待用户。正数 `5000` 到 `3600000` 会在该时长后释放 turn；失败行仍然保留，之后可以再次重试。`autoRetryMax` 范围 `0`–`10`（默认 `3`）。`autoRetryInitialDelayMs`（默认 `1000`）每次重试后翻倍，上限为 `autoRetryMaxDelayMs`（默认 `8000`）。能从 DSH 安装解析到 Schemastery 时使用原生 Config schema，否则使用 Standard Schema 回退，保证激活校验仍然可用。
+`timeoutMs: 0` 表示等待用户。正数 `5000` 到 `3600000` 会在该时长后释放 turn；失败行仍然保留，之后可以再次重试。`autoRetryMax` 范围 `0`–`10`（默认 `3`）。`autoRetryInitialDelayMs`（默认 `1000`）每次重试后翻倍，上限为 `autoRetryMaxDelayMs`（默认 `8000`）。
+
+`keywordRetryMax` 范围 `0`–`10`（默认 `1`），限制一次成功响应因命中关键词最多被重试几次。`keywordRetryKeywords` 是字符串（默认空，即关闭该功能）：多个关键词可用英文逗号、分号、中文 `，；、` 或换行分隔；匹配不区分大小写；两侧空白会被去除，最多保留 100 个关键词 / 4000 字符。能从 DSH 安装解析到 Schemastery 时使用原生 Config schema，否则使用 Standard Schema 回退，保证激活校验仍然可用。
 
 ## 兼容性
 
@@ -48,17 +64,17 @@ Client 半部分（`client.js`）注册一个按 turn 键控的 Conversation Def
 - 可以作为 npm 包 `dsh-model-request-retry` 安装，也可以从本仓库的本地检出安装。
 - 使用运行中 DSH 自带的 Node.js。
 - Client 依赖：`dsh-api-remotes`、`dsh-api-session-controller`、`dsh-client-locale`、`dsh-client-ui-chat`、`dsh-client-ui-conversation`、`dsh-client-ui-plugin-manager`、`dsh-client-ui-settings`、`dsh-client-ui-slots`。
-- 共享 UI：`@deepseek-ai/dsh-client-ui-primitives` 是隐式 baseline external，通过 loader 的 `require` 解析（不是运行时依赖，也不打包副本）。这里使用的原语（`Input`、`FailureNotice`、`Button`）需要 DSH `0.4.0-rc.1` 或更高的 0.4 版本。
+- 共享 UI：`@deepseek-ai/dsh-client-ui-primitives` 是隐式 baseline external，通过 loader 的 `require` 解析（不是运行时依赖，也不打包副本）。这里使用的原语（`Input`、`FailureNotice`、`Button`、`DisclosureRow`、`CodeBlock`）需要 DSH `0.4.0-rc.1` 或更高的 0.4 版本。
 - 不替换内置的 `model-retry` 和 `turn-error` 渲染器。
 
 ## 文件
 
 | 路径 | 作用 |
 |---|---|
-| `index.js` | Host：有限自动重试、失败等待、`/retry-model`、Config 导出 |
-| `src/protocol.js` | 纯函数：超时、自动重试分类、命令解析、是否挂起、稳定文案 |
+| `index.js` | Host：有限自动重试、关键词触发重试（含实际请求快照）、失败等待、`/retry-model`、Config 导出 |
+| `src/protocol.js` | 纯函数：超时、自动重试分类、关键词解析与匹配、命令解析、是否挂起、稳定文案 |
 | `src/config.js` | Config schema 与 Standard Schema 回退 |
-| `client.js` | Conversation Definition、行渲染、设置卡片、locale 字典 |
+| `client.js` | Conversation Definition（失败行与关键词请求面板）、行渲染、设置卡片、locale 字典 |
 | `cordis.patch.yml` | 插入 Host 行和默认配置 |
 | `locale/*.json` | Plugin Manager 标题、描述、详情页路径 |
 | `icon.svg` | 圆角蓝渐变底衬，白色 Lucide 重试箭头与青色 Tabler 闪电 |
@@ -76,7 +92,7 @@ npm test
 npm run check
 ```
 
-测试覆盖 protocol 辅助函数、自动重试分类与生命周期、Host 等待生命周期、Client Definition 与渲染、设置卡片的原生 `Input` 组件树与自动保存行为（失焦与 Enter、Esc、范围校验、写入被拒绝、只读、加载与不可用状态）、locale/清单契约，以及样式契约：证明客户端 require 共享原语、不渲染自绘原生控件或内联样式，且只携带一段作用域 `dsh-mrr-*` 布局样式——类名与布局/状态属性均在白名单内、只使用 DSW token、无硬编码颜色、无控件皮肤、无伪类/伪元素选择器。没有测试依赖。
+测试覆盖 protocol 辅助函数（含关键词列表解析与匹配）、自动重试分类与生命周期、关键词触发重试（流式正文累积、大小写不敏感匹配、重试上限链、官方重试事件、跳过推理文本、清理，以及实际请求快照——包括超大请求与读不到会话状态的情况）、Host 等待生命周期、Client Definition 与渲染（含请求面板的完整不截断 JSON、展开/收起与多语言）、设置卡片的原生 `Input` 组件树与自动保存行为（失焦与 Enter、Esc、范围校验、关键词文本保存与清空、写入被拒绝、只读、加载与不可用状态）、locale/清单契约，以及样式契约：证明客户端 require 共享原语、不渲染自绘原生控件或内联样式，且只携带一段作用域 `dsh-mrr-*` 布局样式——类名与布局/状态属性均在白名单内、只使用 DSW token、无硬编码颜色、无控件皮肤、无伪类/伪元素选择器。没有测试依赖。
 
 ## 限制
 

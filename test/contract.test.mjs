@@ -12,7 +12,7 @@ const pluginDir = path.join(repoRoot, 'plugin')
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-model-request-retry')
-assert.equal(manifest.version, '3.0.3')
+assert.equal(manifest.version, '3.1.0')
 assert.equal(manifest.engines?.dsh, '^0.4.0-rc.1')
 assert.equal(manifest.private, undefined)
 assert.equal(manifest.license, 'SEE LICENSE IN LICENSE')
@@ -60,7 +60,7 @@ assert.ok(manifest.files.includes('LICENSE'))
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
-assert.equal(rootManifest.version, '3.0.3')
+assert.equal(rootManifest.version, '3.1.0')
 assert.equal(rootManifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
@@ -95,6 +95,8 @@ assert.match(patch, /timeoutMs: 0/)
 assert.match(patch, /autoRetryMax: 3/)
 assert.match(patch, /autoRetryInitialDelayMs: 1000/)
 assert.match(patch, /autoRetryMaxDelayMs: 8000/)
+assert.match(patch, /keywordRetryMax: 1/)
+assert.match(patch, /keywordRetryKeywords: ''/)
 
 // The Config default is the indefinite wait; a positive value is opt-in.
 const configured = Config['~standard'].validate({})
@@ -102,10 +104,18 @@ assert.equal(configured.value.timeoutMs, 0)
 assert.equal(configured.value.autoRetryMax, 3)
 assert.equal(configured.value.autoRetryInitialDelayMs, 1000)
 assert.equal(configured.value.autoRetryMaxDelayMs, 8000)
+assert.equal(configured.value.keywordRetryMax, 1)
+assert.equal(configured.value.keywordRetryKeywords, '')
 const minimum = Config['~standard'].validate({ timeoutMs: 1 })
 assert.equal(minimum.value.timeoutMs, 5000)
 const disabledAuto = Config['~standard'].validate({ autoRetryMax: 0 })
 assert.equal(disabledAuto.value.autoRetryMax, 0)
+const keywordConfigured = Config['~standard'].validate({ keywordRetryMax: 99, keywordRetryKeywords: ' badword , 无法回答 ,  ' })
+assert.equal(keywordConfigured.value.keywordRetryMax, 10)
+assert.equal(keywordConfigured.value.keywordRetryKeywords, 'badword , 无法回答 ,')
+const keywordDisabled = Config['~standard'].validate({ keywordRetryMax: 0, keywordRetryKeywords: '' })
+assert.equal(keywordDisabled.value.keywordRetryMax, 0)
+assert.equal(keywordDisabled.value.keywordRetryKeywords, '')
 
 // --- Locale contract --------------------------------------------------------
 for (const locale of ['en', 'zh', 'ja', 'es', 'fr', 'de', 'ru', 'pt']) {
@@ -159,6 +169,9 @@ assert.ok(primitiveImport, 'client destructures the shared primitives')
 const importedPrimitives = primitiveImport[1].split(',').map(name => name.trim()).filter(Boolean)
 for (const name of ['Button', 'FailureNotice', 'Input']) {
   assert.ok(importedPrimitives.includes(name), 'client imports the ' + name + ' primitive')
+}
+for (const name of ['CodeBlock', 'DisclosureRow']) {
+  assert.ok(importedPrimitives.includes(name), 'the keyword request row uses DSH\'s ' + name + ' primitive')
 }
 for (const legacy of ['SettingsForm', 'SettingsFormModel', 'SettingsValueField']) {
   assert.ok(!importedPrimitives.includes(legacy), 'the compact card no longer uses ' + legacy)
@@ -217,8 +230,9 @@ const ALLOWED_CLASSES = new Set([
   'dsh-mrr-failure', 'dsh-mrr-failure-notice', 'dsh-mrr-failure-dismiss', 'dsh-mrr-failure-status',
   'dsh-mrr-settings', 'dsh-mrr-settings-group', 'dsh-mrr-settings-title', 'dsh-mrr-settings-intro',
   'dsh-mrr-settings-fields', 'dsh-mrr-field', 'dsh-mrr-row', 'dsh-mrr-label',
-  'dsh-mrr-input', 'dsh-mrr-input-invalid', 'dsh-mrr-input-disabled',
+  'dsh-mrr-input', 'dsh-mrr-input-keywords', 'dsh-mrr-input-invalid', 'dsh-mrr-input-disabled',
   'dsh-mrr-field-error', 'dsh-mrr-settings-note', 'dsh-mrr-settings-foot',
+  'dsh-mrr-request', 'dsh-mrr-request-disclosure', 'dsh-mrr-request-icon', 'dsh-mrr-request-code',
 ])
 const ALLOWED_PROPERTIES = new Set([
   'display', 'box-sizing', 'flex', 'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis',
@@ -257,7 +271,10 @@ for (const rule of cssRules) {
     assert.ok(!/(^|[\s>+~])(?:button|select|textarea|svg|option|a|span|div|p|h[1-6])\b/i.test(elementPart), 'no element selectors other than the native input: ' + selector)
     if (elementPart !== '') {
       assert.equal(elementPart, 'input', 'the only element selector is the native input: ' + selector)
-      assert.equal(selector, '.dsh-mrr-input input', 'the native input may only receive numeric alignment: ' + selector)
+      assert.ok(
+        selector === '.dsh-mrr-input input' || selector === '.dsh-mrr-input-keywords input',
+        'the native input may only receive text alignment: ' + selector,
+      )
     }
     const declarations = new Map()
     for (const rawDeclaration of rule.declarations.split(';')) {
@@ -300,6 +317,16 @@ assert.equal(inputWrapper.get('flex'), 'none')
 assert.equal(inputWrapper.get('width'), '118px')
 assert.deepEqual([...declarationsOf('.dsh-mrr-input input').keys()].sort(), ['font-variant-numeric', 'text-align'])
 assert.equal(declarationsOf('.dsh-mrr-input input').get('text-align'), 'right')
+// The keyword text control shares the native Input skin, widens to 320px
+// (shrinking on narrow cards), and is left-aligned unlike numeric fields.
+const keywordInput = declarationsOf('.dsh-mrr-input-keywords')
+assert.deepEqual([...keywordInput.keys()].sort(), ['box-sizing', 'flex', 'max-width', 'min-width', 'width'])
+assert.equal(keywordInput.get('flex'), '0 1 320px')
+assert.equal(keywordInput.get('width'), '320px')
+assert.equal(keywordInput.get('max-width'), '60%')
+assert.equal(keywordInput.get('min-width'), '0')
+assert.deepEqual([...declarationsOf('.dsh-mrr-input-keywords input').keys()].sort(), ['text-align'])
+assert.equal(declarationsOf('.dsh-mrr-input-keywords input').get('text-align'), 'left')
 const invalidRule = declarationsOf('.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-invalid')
 assert.deepEqual([...invalidRule.keys()], ['border-color'])
 assert.equal(invalidRule.get('border-color'), 'var(--dsw-alias-state-error-primary)')
@@ -334,6 +361,19 @@ assert.deepEqual([...failureStatusRule.keys()].sort(), ['color', 'flex', 'font-s
 assert.equal(failureStatusRule.get('color'), 'var(--dsw-alias-label-secondary)')
 assert.equal(failureStatusRule.get('font-size'), '12px')
 assert.equal(failureStatusRule.get('line-height'), '18px')
+
+// Keyword-retry request panel: a native DisclosureRow + CodeBlock pair with
+// only spacing/min-width layout hooks. Nothing constrains the height, so the
+// complete captured request stays visible even when it is very large.
+assert.deepEqual([...declarationsOf('.dsh-mrr-request').keys()].sort(), ['display', 'flex-direction', 'margin-top', 'min-width'])
+assert.equal(declarationsOf('.dsh-mrr-request').get('display'), 'flex')
+assert.deepEqual([...declarationsOf('.dsh-mrr-request-disclosure').keys()], ['min-width'])
+assert.deepEqual([...declarationsOf('.dsh-mrr-request-icon').keys()].sort(), ['align-items', 'display', 'font-size', 'line-height'])
+assert.deepEqual([...declarationsOf('.dsh-mrr-request-code').keys()].sort(), ['margin-top', 'min-width'])
+for (const selector of ['.dsh-mrr-request', '.dsh-mrr-request-disclosure', '.dsh-mrr-request-code']) {
+  assert.equal(declarationsOf(selector).get('min-width'), '0', selector + ' can shrink inside the conversation column')
+}
+assert.ok(!/max-height|overflow\s*:/.test(cssText), 'the request panel never clips or scrolls away captured content')
 
 // The unified user-plugin settings style (v3): container, heading, intro,
 // two-column rows, label typography, and footer/status copy share one spec.
@@ -384,6 +424,28 @@ assert.ok(!clientSource.includes('is-error'), 'the footer error state is data-ki
 for (const legacy of ['dsh-mrr-button', 'dsh-mrr-dot', 'dsh-mrr-copy', 'dsh-mrr-title', 'dsh-mrr-message', 'dsh-mrr-code', 'dsh-mrr-actions', 'dsh-mrr-status', 'dsh-mrr-note', 'dsh-mrr-error']) {
   assert.ok(!clientSource.includes(legacy), 'old self-drawn class ' + legacy + ' stays removed')
 }
+
+// --- Keyword-retry request row contract ------------------------------------
+// The request row is a second Definition + slot renderer keyed by its own
+// kind. It reads the Host-persisted `request` on the official llm/retry event
+// (keyword policy only) and renders it with native DisclosureRow + CodeBlock.
+assert.deepEqual(captured.definitions.map((entry) => entry.kind).sort(), ['model-request-retry', 'model-request-retry-request'])
+const requestDefinition = captured.definitionByKind['model-request-retry-request']
+assert.equal(requestDefinition.target, 'chat')
+for (const hook of ['match', 'start', 'buildViewNode']) {
+  assert.equal(typeof requestDefinition[hook], 'function', 'request Definition declares ' + hook)
+}
+const requestSlot = captured.chatNodes['model-request-retry-request']
+assert.ok(requestSlot, 'the request row is registered for conversation.chat.node')
+assert.equal(requestSlot.options.name, 'conversation.chat.node')
+assert.equal(requestSlot.options.key, 'model-request-retry-request')
+assert.equal(requestSlot.options.locale, 'model-request-retry')
+assert.equal(typeof requestSlot.component, 'function')
+assert.ok(clientSource.includes("policyKey !== KEYWORD_RETRY_POLICY_KEY"), 'the row only claims keyword-policy retries')
+assert.ok(hostSource.includes('captureRequest(agent)'), 'the Host captures the request as the attempt starts')
+assert.ok(hostSource.includes('keyword: matched'), 'the Host records the matched keyword with the retry')
+assert.ok(!/MAX_KEYWORD_REQUEST|slice\(0, *MAX_.*REQUEST/.test(hostSource), 'captured requests are never truncated')
+assert.ok(!/JSON\.stringify\(request\.\.\./.test(clientSource), 'the Client renders the persisted request as-is')
 
 // --- Optional live profile check -------------------------------------------
 const profileDir = process.env.DSH_PROFILE_DIR

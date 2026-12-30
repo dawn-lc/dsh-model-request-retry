@@ -3,6 +3,8 @@
 # Automatic retry is bounded and limited to network/transient and request
 # parameter failures; billing, auth, content, and context errors wait for the user.
 # timeoutMs 0 means the failed turn waits for the user after automatic retries.
+# keywordRetryKeywords is a comma-separated, case-insensitive list; a successful
+# response whose visible text contains a keyword is retried up to keywordRetryMax times.
 - insert:
     - id: model-request-retry
       name: 'dsh-model-request-retry'
@@ -11,3 +13,5 @@
         autoRetryMax: 3
         autoRetryInitialDelayMs: 1000
         autoRetryMaxDelayMs: 8000
+        keywordRetryMax: 1
+        keywordRetryKeywords: ''

@@ -7,12 +7,16 @@ window.__ModuleLoader__.load({
     // Their styles travel with the DSH bundles; the only plugin CSS below is the
     // compact settings layout and the error/disabled states the primitives leave
     // to their owner, expressed with DSW tokens.
-    const { Button, FailureNotice, Input } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+    const { Button, CodeBlock, DisclosureRow, FailureNotice, Input } = require('@deepseek-ai/dsh-client-ui-primitives/client')
 
     /** Locale namespace and Chat node kind owned by this plugin. */
     const NS = 'model-request-retry'
     /** Chat renderer key. The Conversation Definition below produces this kind. */
     const KIND = 'model-request-retry'
+    /** Chat renderer key for the request that triggered one keyword retry. */
+    const REQUEST_KIND = 'model-request-retry-request'
+    /** Host's keyword retry policy key recorded on the official retry event. */
+    const KEYWORD_RETRY_POLICY_KEY = 'model-request-retry:keyword'
     /** Host command that settles the suspended request. */
     const COMMAND = 'retry-model'
     /** Host's stable "nothing is pending" text; the Client explains it locally. */
@@ -33,8 +37,9 @@ window.__ModuleLoader__.load({
      * and Dismiss then sit side by side inside one notice card, with the same
      * 12px inset on the right that the primitive gives on the left. The row
      * lays out the title, rows, and labels, fixes the native Input wrapper at
-     * the original 118px with right-aligned numbers, and maps invalid/disabled
-     * states to DSW tokens. Every rule is scoped to dsh-mrr-* classes.
+     * the original 118px with right-aligned numbers, widens the keyword text
+     * Input to 320px with left-aligned copy, and maps invalid/disabled states
+     * to DSW tokens. Every rule is scoped to dsh-mrr-* classes.
      */
     const CSS = [
       '.dsh-mrr-failure{display:flex;align-items:center;background:var(--dsw-alias-bg-module-platform);border-radius:var(--dsw-radius-md)}',
@@ -51,6 +56,8 @@ window.__ModuleLoader__.load({
       '.dsh-mrr-label{min-width:0;font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}',
       '.dsh-mrr-input{box-sizing:border-box;flex:none;width:118px}',
       '.dsh-mrr-input input{text-align:right;font-variant-numeric:tabular-nums}',
+      '.dsh-mrr-input-keywords{box-sizing:border-box;flex:0 1 320px;width:320px;min-width:0;max-width:60%}',
+      '.dsh-mrr-input-keywords input{text-align:left}',
       '.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-invalid{border-color:var(--dsw-alias-state-error-primary)}',
       '.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-disabled{opacity:.5}',
       '.dsh-mrr-field-error{margin:0 0 4px;font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary)}',
@@ -58,6 +65,10 @@ window.__ModuleLoader__.load({
       '.dsh-mrr-settings-foot{margin-top:14px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}',
       '.dsh-mrr-settings-foot[data-kind="error"]{color:var(--dsw-alias-state-error-primary)}',
       '@media (max-width:520px){.dsh-mrr-row{gap:14px}}',
+      '.dsh-mrr-request{display:flex;flex-direction:column;min-width:0;margin-top:8px}',
+      '.dsh-mrr-request-disclosure{min-width:0}',
+      '.dsh-mrr-request-icon{display:inline-flex;align-items:center;font-size:10px;line-height:1}',
+      '.dsh-mrr-request-code{min-width:0;margin-top:8px}',
     ].join('')
 
     /**
@@ -91,6 +102,9 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Automatic retries',
       'settings.autoRetryInitialDelayMs': 'First delay (ms)',
       'settings.autoRetryMaxDelayMs': 'Max delay (ms)',
+      'settings.keywordRetryMax': 'Keyword retries',
+      'settings.keywordRetryKeywords': 'Retry keywords',
+      'settings.keywordRetryKeywordsPlaceholder': 'Separate keywords with commas (case-insensitive)',
       'settings.save': 'Save',
       'settings.saving': 'Saving…',
       'settings.saved': 'Saved',
@@ -101,6 +115,15 @@ window.__ModuleLoader__.load({
       'settings.readOnly': 'Read-only in this profile',
       'settings.overridden': 'Overridden',
       'settings.reset': 'Reset to default',
+      'request.title': 'Content sent to the model',
+      'request.keyword': 'Matched keyword',
+      'request.retry': 'Retry',
+      'request.expand': 'Show request content',
+      'request.collapse': 'Hide request content',
+      'request.messages': 'Messages',
+      'request.tools': 'Tools',
+      'request.copy': 'Copy',
+      'request.copied': 'Copied',
     }
 
     const zh = {
@@ -126,6 +149,9 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': '自动重试次数',
       'settings.autoRetryInitialDelayMs': '首次延迟（毫秒）',
       'settings.autoRetryMaxDelayMs': '最大延迟（毫秒）',
+      'settings.keywordRetryMax': '关键词重试次数',
+      'settings.keywordRetryKeywords': '关键词列表',
+      'settings.keywordRetryKeywordsPlaceholder': '多个关键词用逗号分隔（不区分大小写）',
       'settings.save': '保存',
       'settings.saving': '保存中…',
       'settings.saved': '已保存',
@@ -136,6 +162,15 @@ window.__ModuleLoader__.load({
       'settings.readOnly': '当前配置在此 profile 中为只读',
       'settings.overridden': '已覆盖',
       'settings.reset': '恢复默认',
+      'request.title': '实际发送给模型的内容',
+      'request.keyword': '命中关键词',
+      'request.retry': '重试',
+      'request.expand': '展开请求内容',
+      'request.collapse': '收起请求内容',
+      'request.messages': '消息数',
+      'request.tools': '工具数',
+      'request.copy': '复制',
+      'request.copied': '已复制',
     }
 
     const ja = {
@@ -161,6 +196,9 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': '自動再試行回数',
       'settings.autoRetryInitialDelayMs': '初回遅延（ミリ秒）',
       'settings.autoRetryMaxDelayMs': '最大遅延（ミリ秒）',
+      'settings.keywordRetryMax': 'キーワード再試行回数',
+      'settings.keywordRetryKeywords': '再試行キーワード',
+      'settings.keywordRetryKeywordsPlaceholder': 'キーワードはカンマ区切り（大文字・小文字を区別しません）',
       'settings.save': '保存',
       'settings.saving': '保存中…',
       'settings.saved': '保存しました',
@@ -171,6 +209,15 @@ window.__ModuleLoader__.load({
       'settings.readOnly': 'このプロファイルでは読み取り専用です',
       'settings.overridden': '上書き済み',
       'settings.reset': '既定に戻す',
+      'request.title': 'モデルへ送信した内容',
+      'request.keyword': '一致したキーワード',
+      'request.retry': 'リトライ',
+      'request.expand': 'リクエスト内容を表示',
+      'request.collapse': 'リクエスト内容を隠す',
+      'request.messages': 'メッセージ数',
+      'request.tools': 'ツール数',
+      'request.copy': 'コピー',
+      'request.copied': 'コピーしました',
     }
 
     const es = {
@@ -196,6 +243,9 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Reintentos automáticos',
       'settings.autoRetryInitialDelayMs': 'Primer retardo (ms)',
       'settings.autoRetryMaxDelayMs': 'Retardo máximo (ms)',
+      'settings.keywordRetryMax': 'Reintentos por palabra clave',
+      'settings.keywordRetryKeywords': 'Palabras clave para reintentar',
+      'settings.keywordRetryKeywordsPlaceholder': 'Separe las palabras clave con comas (sin distinguir mayúsculas)',
       'settings.save': 'Guardar',
       'settings.saving': 'Guardando…',
       'settings.saved': 'Guardado',
@@ -206,6 +256,15 @@ window.__ModuleLoader__.load({
       'settings.readOnly': 'Solo lectura en este perfil',
       'settings.overridden': 'Sobrescrito',
       'settings.reset': 'Restablecer',
+      'request.title': 'Contenido enviado al modelo',
+      'request.keyword': 'Palabra clave coincidente',
+      'request.retry': 'Reintento',
+      'request.expand': 'Mostrar contenido de la solicitud',
+      'request.collapse': 'Ocultar contenido de la solicitud',
+      'request.messages': 'Mensajes',
+      'request.tools': 'Herramientas',
+      'request.copy': 'Copiar',
+      'request.copied': 'Copiado',
     }
 
     const fr = {
@@ -231,6 +290,9 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Tentatives automatiques',
       'settings.autoRetryInitialDelayMs': 'Premier délai (ms)',
       'settings.autoRetryMaxDelayMs': 'Délai maximal (ms)',
+      'settings.keywordRetryMax': 'Tentatives par mot-clé',
+      'settings.keywordRetryKeywords': 'Mots-clés de nouvelle tentative',
+      'settings.keywordRetryKeywordsPlaceholder': 'Séparez les mots-clés par des virgules (insensible à la casse)',
       'settings.save': 'Enregistrer',
       'settings.saving': 'Enregistrement…',
       'settings.saved': 'Enregistré',
@@ -241,6 +303,15 @@ window.__ModuleLoader__.load({
       'settings.readOnly': 'Lecture seule dans ce profil',
       'settings.overridden': 'Remplacé',
       'settings.reset': 'Réinitialiser',
+      'request.title': 'Contenu envoyé au modèle',
+      'request.keyword': 'Mot-clé correspondant',
+      'request.retry': 'Nouvelle tentative',
+      'request.expand': 'Afficher le contenu de la requête',
+      'request.collapse': 'Masquer le contenu de la requête',
+      'request.messages': 'Messages',
+      'request.tools': 'Outils',
+      'request.copy': 'Copier',
+      'request.copied': 'Copié',
     }
 
     const de = {
@@ -266,6 +337,9 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Automatische Wiederholungen',
       'settings.autoRetryInitialDelayMs': 'Erste Verzögerung (ms)',
       'settings.autoRetryMaxDelayMs': 'Maximale Verzögerung (ms)',
+      'settings.keywordRetryMax': 'Wiederholungen bei Schlüsselwort',
+      'settings.keywordRetryKeywords': 'Schlüsselwörter für Wiederholung',
+      'settings.keywordRetryKeywordsPlaceholder': 'Schlüsselwörter durch Kommas trennen (Groß-/Kleinschreibung egal)',
       'settings.save': 'Speichern',
       'settings.saving': 'Speichern…',
       'settings.saved': 'Gespeichert',
@@ -276,6 +350,15 @@ window.__ModuleLoader__.load({
       'settings.readOnly': 'In diesem Profil schreibgeschützt',
       'settings.overridden': 'Überschrieben',
       'settings.reset': 'Zurücksetzen',
+      'request.title': 'An das Modell gesendeter Inhalt',
+      'request.keyword': 'Treffer-Keyword',
+      'request.retry': 'Wiederholung',
+      'request.expand': 'Anfrageinhalt anzeigen',
+      'request.collapse': 'Anfrageinhalt ausblenden',
+      'request.messages': 'Nachrichten',
+      'request.tools': 'Werkzeuge',
+      'request.copy': 'Kopieren',
+      'request.copied': 'Kopiert',
     }
 
     const ru = {
@@ -301,6 +384,9 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Автоматические повторы',
       'settings.autoRetryInitialDelayMs': 'Первая задержка (мс)',
       'settings.autoRetryMaxDelayMs': 'Максимальная задержка (мс)',
+      'settings.keywordRetryMax': 'Повторы по ключевому слову',
+      'settings.keywordRetryKeywords': 'Ключевые слова для повтора',
+      'settings.keywordRetryKeywordsPlaceholder': 'Ключевые слова через запятую (без учёта регистра)',
       'settings.save': 'Сохранить',
       'settings.saving': 'Сохранение…',
       'settings.saved': 'Сохранено',
@@ -311,6 +397,15 @@ window.__ModuleLoader__.load({
       'settings.readOnly': 'Только чтение в этом профиле',
       'settings.overridden': 'Переопределено',
       'settings.reset': 'Сбросить',
+      'request.title': 'Содержимое, отправленное модели',
+      'request.keyword': 'Совпавшее ключевое слово',
+      'request.retry': 'Повтор',
+      'request.expand': 'Показать содержимое запроса',
+      'request.collapse': 'Скрыть содержимое запроса',
+      'request.messages': 'Сообщения',
+      'request.tools': 'Инструменты',
+      'request.copy': 'Копировать',
+      'request.copied': 'Скопировано',
     }
 
     const pt = {
@@ -336,6 +431,9 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Novas tentativas automáticas',
       'settings.autoRetryInitialDelayMs': 'Primeiro atraso (ms)',
       'settings.autoRetryMaxDelayMs': 'Atraso máximo (ms)',
+      'settings.keywordRetryMax': 'Tentativas por palavra-chave',
+      'settings.keywordRetryKeywords': 'Palavras-chave para nova tentativa',
+      'settings.keywordRetryKeywordsPlaceholder': 'Separe as palavras-chave por vírgulas (sem diferenciar maiúsculas)',
       'settings.save': 'Salvar',
       'settings.saving': 'Salvando…',
       'settings.saved': 'Salvo',
@@ -346,6 +444,15 @@ window.__ModuleLoader__.load({
       'settings.readOnly': 'Somente leitura neste perfil',
       'settings.overridden': 'Substituído',
       'settings.reset': 'Redefinir',
+      'request.title': 'Conteúdo enviado ao modelo',
+      'request.keyword': 'Palavra-chave correspondente',
+      'request.retry': 'Nova tentativa',
+      'request.expand': 'Mostrar conteúdo da solicitação',
+      'request.collapse': 'Ocultar conteúdo da solicitação',
+      'request.messages': 'Mensagens',
+      'request.tools': 'Ferramentas',
+      'request.copy': 'Copiar',
+      'request.copied': 'Copiado',
     }
 
     /**
@@ -555,6 +662,60 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Conversation Definition for the request that triggered one keyword retry.
+     * The Host records the canonical outbound request (`config`, `messages`,
+     * `tools`, `toolHistory`, `sessionId`) and the matched keyword in the
+     * `request` and `keyword` fields of the official `llm/retry` event, so the
+     * row is rebuilt from the durable session log after reload or fork. One
+     * row is produced per keyword retry; other retry policies and ordinary
+     * failures carry no `request` field and are ignored.
+     */
+    const keywordRequestDefinition = {
+      kind: REQUEST_KIND,
+      target: 'chat',
+      match(event) {
+        if (event === null || typeof event !== 'object' || event.type !== 'llm/retry') return null
+        const data = event.data
+        if (data === null || typeof data !== 'object') return null
+        if (data.policyKey !== KEYWORD_RETRY_POLICY_KEY) return null
+        if (data.request === null || typeof data.request !== 'object') return null
+        return { id: 'request:' + String(event.seq), role: 'start' }
+      },
+      start(_context, match) {
+        const data = match.event.data
+        return {
+          seq: match.event.seq,
+          turn: data.turn,
+          retry: data.retry,
+          maxRetries: data.maxRetries,
+          keyword: typeof data.keyword === 'string' ? data.keyword : '',
+          request: data.request,
+        }
+      },
+      buildViewNode(context) {
+        const state = context.state
+        if (state === undefined || state === null) return null
+        return {
+          key: context.key,
+          kind: REQUEST_KIND,
+          id: context.id,
+          target: 'chat',
+          anchorSeq: state.seq,
+          location: context.start?.location ?? context.matches[0]?.location ?? { kind: 'unresolved' },
+          visibility: 'visible',
+          groupTree: 'turn',
+          data: {
+            turn: state.turn,
+            retry: state.retry,
+            maxRetries: state.maxRetries,
+            keyword: state.keyword,
+            request: state.request,
+          },
+        }
+      },
+    }
+
+    /**
      * Resolve the ordinary Session that should execute the retry command.
      *
      * `commands.execute` resolves its Agent through the ordinary Session
@@ -734,23 +895,28 @@ window.__ModuleLoader__.load({
       { key: 'autoRetryMax', min: 0, max: 10, step: 1 },
       { key: 'autoRetryInitialDelayMs', min: 0, max: 600_000, step: 100 },
       { key: 'autoRetryMaxDelayMs', min: 0, max: 600_000, step: 100 },
+      { key: 'keywordRetryMax', min: 0, max: 10, step: 1 },
     ]
     const SETTINGS_DEFAULTS = {
       timeoutMs: 0,
       autoRetryMax: 3,
       autoRetryInitialDelayMs: 1_000,
       autoRetryMaxDelayMs: 8_000,
+      keywordRetryMax: 1,
+      keywordRetryKeywords: '',
     }
+    const KEYWORD_FIELD = 'keywordRetryKeywords'
 
     /**
      * Bundle configuration card, following the same live-config pattern as
      * dsh-context: a volatile Config schema on the Host, a ConfigForm obtained
      * from configForms, and a root-scoped plugins.bundle.config contribution.
      *
-     * The four numeric controls are DSH's shared Input primitive. Each row is
-     * the compact pre-migration label/input layout, sized and right-aligned by
-     * the scoped layout CSS while the native wrapper keeps DSH's own height,
-     * radius, border, background, and focus ring.
+     * The five numeric controls and the keyword text control are DSH's shared
+     * Input primitive. Each row is the compact label/input layout: numbers are
+     * right-aligned in 118px, keywords are left-aligned in up to 320px, while
+     * the native wrapper keeps DSH's own height, radius, border, background,
+     * and focus ring.
      * @param props - configForms form and the localized translator.
      */
     function ConfigPanel({ configForm, t }) {
@@ -781,9 +947,14 @@ window.__ModuleLoader__.load({
       const busy = busyField !== null
       const disabled = busy || !writable
       const currentNumber = key => snapshot.value[key] ?? SETTINGS_DEFAULTS[key]
+      const currentKeywords = () => {
+        const value = snapshot.value[KEYWORD_FIELD] ?? SETTINGS_DEFAULTS[KEYWORD_FIELD]
+        return typeof value === 'string' ? value : String(value)
+      }
       const textOf = key => {
         const draft = drafts[key]
-        return typeof draft === 'string' ? draft : String(currentNumber(key))
+        if (typeof draft === 'string') return draft
+        return key === KEYWORD_FIELD ? currentKeywords() : String(currentNumber(key))
       }
       const clearDraft = key => {
         setDrafts(previous => {
@@ -798,9 +969,27 @@ window.__ModuleLoader__.load({
         if (invalid === key) setInvalid(null)
         if (notice !== null) setNotice(null)
       }
-      // Each numeric field saves itself on blur or Enter, like the single
-      // numeric preference in dsh-change. A rejected draft stays visible
-      // with its inline error and the last accepted value remains in effect.
+      // Each field saves itself on blur or Enter: numeric values must be
+      // integers within bounds, while keywords accept any text (trimmed; empty
+      // disables keyword retries). A rejected numeric draft stays visible with
+      // its inline error and the last accepted value remains in effect.
+      const save = async (key, value) => {
+        setBusyField(key)
+        setNotice(null)
+        try {
+          const accepted = await configForm.set(key, value)
+          if (accepted) {
+            setNotice('saved')
+            clearDraft(key)
+          } else {
+            setNotice('failed')
+          }
+        } catch (_error) {
+          setNotice('failed')
+        } finally {
+          setBusyField(null)
+        }
+      }
       const commit = async field => {
         if (busy || !writable) return
         const draft = drafts[field.key]
@@ -816,20 +1005,29 @@ window.__ModuleLoader__.load({
           clearDraft(field.key)
           return
         }
-        setBusyField(field.key)
-        setNotice(null)
-        try {
-          const accepted = await configForm.set(field.key, value)
-          if (accepted) {
-            setNotice('saved')
-            clearDraft(field.key)
-          } else {
-            setNotice('failed')
-          }
-        } catch (_error) {
-          setNotice('failed')
-        } finally {
-          setBusyField(null)
+        await save(field.key, value)
+      }
+      const commitKeywords = async () => {
+        if (busy || !writable) return
+        const draft = drafts[KEYWORD_FIELD]
+        if (typeof draft !== 'string') return
+        const value = draft.trim()
+        setInvalid(null)
+        if (value === currentKeywords().trim()) {
+          clearDraft(KEYWORD_FIELD)
+          return
+        }
+        await save(KEYWORD_FIELD, value)
+      }
+      const onInputKeyDown = (key, event) => {
+        if (busy || !writable) return
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          event.currentTarget.blur()
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          clearDraft(key)
+          if (invalid === key) setInvalid(null)
         }
       }
 
@@ -838,62 +1036,84 @@ window.__ModuleLoader__.load({
         h('div', { key: 'panel', className: 'dsh-mrr-settings' }, [
           header,
           writable ? null : h('p', { key: 'readonly', className: 'dsh-mrr-settings-note', role: 'status', children: t('settings.readOnly') }),
-          h('div', { key: 'fields', className: 'dsh-mrr-settings-fields' }, SETTINGS_FIELDS.map((field) => h('div', {
-            key: field.key,
-            className: 'dsh-mrr-field',
-          }, [
-            h('div', { key: 'row', className: 'dsh-mrr-row' }, [
-              h('label', {
-                key: 'label',
-                id: 'dsh-mrr-setting-' + field.key + '-label',
-                className: 'dsh-mrr-label',
-                htmlFor: 'dsh-mrr-setting-' + field.key,
-                children: t('settings.' + field.key),
-              }),
-              h(Input, {
-                key: 'input',
-                id: 'dsh-mrr-setting-' + field.key,
-                className: 'dsh-mrr-input'
-                  + (invalid === field.key ? ' dsh-mrr-input-invalid' : '')
-                  + (disabled ? ' dsh-mrr-input-disabled' : ''),
-                type: 'text',
-                inputMode: 'numeric',
-                autoComplete: 'off',
-                spellCheck: false,
-                min: field.min,
-                max: field.max,
-                step: field.step,
-                'data-model-request-retry-setting': field.key,
-                'aria-describedby': invalid === field.key ? 'dsh-mrr-setting-' + field.key + '-error' : undefined,
-                'aria-invalid': invalid === field.key || undefined,
-                disabled,
-                value: textOf(field.key),
-                onFocus: () => { if (invalid === field.key) setInvalid(null) },
-                onChange: (event) => change(field.key, event.target.value),
-                onBlur: () => { void commit(field) },
-                onKeyDown: (event) => {
-                  if (busy || !writable) return
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    event.currentTarget.blur()
-                  } else if (event.key === 'Escape') {
-                    event.preventDefault()
-                    clearDraft(field.key)
-                    if (invalid === field.key) setInvalid(null)
-                  }
-                },
-              }),
+          h('div', { key: 'fields', className: 'dsh-mrr-settings-fields' }, [
+            ...SETTINGS_FIELDS.map((field) => h('div', {
+              key: field.key,
+              className: 'dsh-mrr-field',
+            }, [
+              h('div', { key: 'row', className: 'dsh-mrr-row' }, [
+                h('label', {
+                  key: 'label',
+                  id: 'dsh-mrr-setting-' + field.key + '-label',
+                  className: 'dsh-mrr-label',
+                  htmlFor: 'dsh-mrr-setting-' + field.key,
+                  children: t('settings.' + field.key),
+                }),
+                h(Input, {
+                  key: 'input',
+                  id: 'dsh-mrr-setting-' + field.key,
+                  className: 'dsh-mrr-input'
+                    + (invalid === field.key ? ' dsh-mrr-input-invalid' : '')
+                    + (disabled ? ' dsh-mrr-input-disabled' : ''),
+                  type: 'text',
+                  inputMode: 'numeric',
+                  autoComplete: 'off',
+                  spellCheck: false,
+                  min: field.min,
+                  max: field.max,
+                  step: field.step,
+                  'data-model-request-retry-setting': field.key,
+                  'aria-describedby': invalid === field.key ? 'dsh-mrr-setting-' + field.key + '-error' : undefined,
+                  'aria-invalid': invalid === field.key || undefined,
+                  disabled,
+                  value: textOf(field.key),
+                  onFocus: () => { if (invalid === field.key) setInvalid(null) },
+                  onChange: (event) => change(field.key, event.target.value),
+                  onBlur: () => { void commit(field) },
+                  onKeyDown: (event) => onInputKeyDown(field.key, event),
+                }),
+              ]),
+              invalid === field.key
+                ? h('p', {
+                  key: 'error',
+                  id: 'dsh-mrr-setting-' + field.key + '-error',
+                  className: 'dsh-mrr-field-error',
+                  role: 'alert',
+                  children: t('settings.invalid'),
+                })
+                : null,
+            ])),
+            h('div', {
+              key: KEYWORD_FIELD,
+              className: 'dsh-mrr-field',
+            }, [
+              h('div', { key: 'row', className: 'dsh-mrr-row' }, [
+                h('label', {
+                  key: 'label',
+                  id: 'dsh-mrr-setting-' + KEYWORD_FIELD + '-label',
+                  className: 'dsh-mrr-label',
+                  htmlFor: 'dsh-mrr-setting-' + KEYWORD_FIELD,
+                  children: t('settings.' + KEYWORD_FIELD),
+                }),
+                h(Input, {
+                  key: 'input',
+                  id: 'dsh-mrr-setting-' + KEYWORD_FIELD,
+                  className: 'dsh-mrr-input dsh-mrr-input-keywords'
+                    + (disabled ? ' dsh-mrr-input-disabled' : ''),
+                  type: 'text',
+                  autoComplete: 'off',
+                  spellCheck: false,
+                  placeholder: t('settings.keywordRetryKeywordsPlaceholder'),
+                  'data-model-request-retry-setting': KEYWORD_FIELD,
+                  disabled,
+                  value: textOf(KEYWORD_FIELD),
+                  onChange: (event) => change(KEYWORD_FIELD, event.target.value),
+                  onBlur: () => { void commitKeywords() },
+                  onKeyDown: (event) => onInputKeyDown(KEYWORD_FIELD, event),
+                }),
+              ]),
             ]),
-            invalid === field.key
-              ? h('p', {
-                key: 'error',
-                id: 'dsh-mrr-setting-' + field.key + '-error',
-                className: 'dsh-mrr-field-error',
-                role: 'alert',
-                children: t('settings.invalid'),
-              })
-              : null,
-          ]))),
+          ]),
           h('div', {
             key: 'foot',
             className: 'dsh-mrr-settings-foot',
@@ -911,9 +1131,70 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    /**
+     * The outbound request behind one keyword-triggered retry, shown verbatim.
+     * The request was captured by the Host when the attempt started; nothing
+     * is truncated or sampled here, so even a very large prompt, tool catalog
+     * or history stays inspectable. The disclosure is open by default so the
+     * content is visible as soon as the keyword retry appears; collapsing only
+     * hides the JSON until it is expanded again.
+     * @param props - Chat node owner props: the view node, translator.
+     */
+    function KeywordRequestRow({ node, t }) {
+      const data = node?.data
+      const request = data?.request
+      const available = request !== null && typeof request === 'object'
+      const [open, setOpen] = React.useState(true)
+      const text = React.useMemo(
+        () => (open && available ? JSON.stringify(request, null, 2) : ''),
+        [open, available, request],
+      )
+      if (node?.visibility !== 'visible' || !available) return null
+      const keyword = typeof data.keyword === 'string' ? data.keyword : ''
+      const retry = typeof data.retry === 'number' ? data.retry : 0
+      const maxRetries = typeof data.maxRetries === 'number' ? data.maxRetries : 0
+      const messages = Array.isArray(request.messages) ? request.messages.length : 0
+      const tools = Array.isArray(request.tools) ? request.tools.length : 0
+      const meta = [
+        keyword === '' ? '' : t('request.keyword') + ': ' + keyword,
+        retry > 0 ? t('request.retry') + ' ' + retry + (maxRetries > 0 ? '/' + maxRetries : '') : '',
+        t('request.messages') + ': ' + messages,
+        t('request.tools') + ': ' + tools,
+      ].filter((part) => part !== '').join(' · ')
+      return h('div', { className: 'dsh-mrr-request' }, [
+        scopedStyle('style'),
+        h(DisclosureRow, {
+          key: 'disclosure',
+          icon: h('span', { key: 'icon', className: 'dsh-mrr-request-icon' }, '{ }'),
+          title: t('request.title') + ' · ' + meta + ' · ' + (open ? t('request.collapse') : t('request.expand')),
+          open,
+          expandable: true,
+          expandOnRowClick: true,
+          onToggle: () => setOpen((value) => !value),
+          className: 'dsh-mrr-request-disclosure',
+        }, open
+          ? h(CodeBlock, {
+            key: 'code',
+            code: text,
+            lang: 'json',
+            copyLabel: t('request.copy'),
+            copiedLabel: t('request.copied'),
+            className: 'dsh-mrr-request-code',
+          })
+          : null),
+      ])
+    }
+
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { en, zh, ja, es, fr, de, ru, pt }), 'model-request-retry: dictionaries')
-      ctx.effect(() => ctx.uiConversation.events.register(definition), 'model-request-retry: conversation definition')
+      ctx.effect(() => {
+        const disposeRetry = ctx.uiConversation.events.register(definition)
+        const disposeRequest = ctx.uiConversation.events.register(keywordRequestDefinition)
+        return () => {
+          disposeRequest?.()
+          disposeRetry?.()
+        }
+      }, 'model-request-retry: conversation definitions')
       ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
         name: 'conversation.chat.node',
         key: KIND,
@@ -929,6 +1210,11 @@ window.__ModuleLoader__.load({
           },
         }),
       }, RetryRow))
+      ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+        name: 'conversation.chat.node',
+        key: REQUEST_KIND,
+        locale: NS,
+      }, KeywordRequestRow))
       // Optional live settings card. It appears once the Host exposes the
       // volatile fields through configForms; deployments without them simply
       // do not get the card.

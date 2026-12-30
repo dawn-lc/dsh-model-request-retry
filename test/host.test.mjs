@@ -11,6 +11,7 @@ function mount(config = {}, agents = new Map()) {
   let listener
   let finishListener
   let disposedListener
+  let streamListener
   let command
   const disposers = []
   const logs = []
@@ -20,6 +21,7 @@ function mount(config = {}, agents = new Map()) {
       if (name === 'agent/request-error') listener = fn
       if (name === 'agent/request-finish') finishListener = fn
       if (name === 'agent/disposed') disposedListener = fn
+      if (name === 'agent/assistant-stream') streamListener = fn
     },
     inject(deps, callback) {
       assert.deepEqual(deps, ['commands', 'agents'])
@@ -48,6 +50,7 @@ function mount(config = {}, agents = new Map()) {
     finishListener,
     command,
     disposedListener,
+    streamListener,
     logs,
     dispose() {
       for (const dispose of disposers.reverse()) dispose?.()
@@ -215,13 +218,35 @@ async function finishAlwaysModeSkipsWait() {
   host.dispose()
 }
 
-function autoAgent() {
+function autoAgent(request) {
   const events = []
+  const state = {
+    header: request?.header,
+    messages: request?.messages ?? [],
+    toolHistory: request?.toolHistory,
+    fail: request?.fail === true,
+  }
   return {
     events,
+    state,
     agent: {
       id: 'session-1',
-      session: { append: (type, data) => events.push({ type, data }) },
+      session: {
+        id: 'session-1',
+        append: (type, data) => events.push({ type, data }),
+        requestHeader: () => {
+          if (state.fail) throw new Error('session state unavailable')
+          return state.header
+        },
+        deriveMessages: () => {
+          if (state.fail) throw new Error('session state unavailable')
+          return state.messages
+        },
+        toolHistory: () => {
+          if (state.fail) throw new Error('session state unavailable')
+          return state.toolHistory
+        },
+      },
     },
   }
 }
@@ -240,6 +265,7 @@ async function autoRetrySchedulesWithOfficialEvents() {
     assert.equal(retry.policyKey, 'model-request-retry:auto')
     assert.equal(retry.provider, 'scnet')
     assert.equal(retry.failure.code, 'SERVER')
+    assert.ok(!('request' in retry), 'only keyword retries carry the outbound request')
     assert.equal(typeof retry.retryId, 'string')
     assert.deepEqual(events[1].data, { retryId: retry.retryId, turn: 1, step: 1, retry: 1 })
     const text = loggedText(host.logs)
@@ -557,6 +583,358 @@ async function missingWaiterWarns() {
   assert.ok(host.logs.some((entry) => entry.level === 'warn'), 'a command without a waiter warns')
 }
 
+// --- Keyword-triggered retries ---------------------------------------------
+
+/** Feed one streamed attempt's frames into the Host's assistant-stream listener. */
+function emitAttempt(host, agent, attemptId, chunks, { end = false, start = true } = {}) {
+  let revision = 1
+  if (start) host.streamListener({ agent, frame: { type: 'start', attemptId, revision: revision++, turn: 1, step: 1 } })
+  for (const chunk of chunks) {
+    host.streamListener({ agent, frame: { type: 'chunk', attemptId, revision: revision++, index: revision, time: 1, chunk } })
+  }
+  if (end) host.streamListener({ agent, frame: { type: 'end', attemptId, revision: revision++, index: revision, outcome: { kind: 'committed', eventType: 'assistant/message', seq: 1 } } })
+}
+
+function textDeltas(...texts) {
+  return texts.map((text) => ({ type: 'text-delta', index: 0, text }))
+}
+
+/** A finish event for a successful attempt carrying the given attempt id. */
+function successfulFinish(agent, attemptId, overrides = {}) {
+  return finishPayload({ agent, attemptId, reason: { kind: 'stop' }, ...overrides })
+}
+
+async function keywordRetryMatchesStreamedBody() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'badword, 无法回答' })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('All good so far. ', 'This contains BADWORD', ' here.'))
+    const decision = await host.finishListener(successfulFinish(agent, 'attempt-1', { config: { provider: 'scnet' } }).value, async () => undefined)
+    assert.deepEqual(decision, { kind: 'retry' })
+    assert.deepEqual(events.map((event) => event.type), ['llm/retry', 'llm/retry-started'])
+    const retry = events[0].data
+    assert.equal(retry.policyKey, 'model-request-retry:keyword')
+    assert.equal(retry.mode, 'normal')
+    assert.equal(retry.retry, 1)
+    assert.equal(retry.maxRetries, 2)
+    assert.equal(retry.delayMs, 0)
+    assert.equal(retry.turn, 1)
+    assert.equal(retry.step, 1)
+    assert.equal(retry.provider, 'scnet')
+    assert.equal(retry.failure.code, 'KEYWORD_MATCH')
+    assert.equal(typeof retry.failure.message, 'string')
+    assert.ok(!retry.failure.message.includes('BADWORD'), 'the durable reason does not echo response text')
+    assert.equal(typeof retry.retryId, 'string')
+    assert.ok(retry.retryId.length > 0)
+    assert.deepEqual(events[1].data, { retryId: retry.retryId, turn: 1, step: 1, retry: 1 })
+    const logged = loggedText(host.logs)
+    assert.match(logged, /keyword match, retry %d\/%d/)
+    assert.ok(!logged.includes('BADWORD'), 'the matched response text never reaches the log')
+    assert.ok(!logged.includes('无法回答'), 'configured keywords never reach the log')
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetryContinuesChainToLimit() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'badword' })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('first badword'))
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => undefined), { kind: 'retry' })
+    emitAttempt(host, agent, 'attempt-2', textDeltas('second attempt still has ', 'BADWORD'))
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'attempt-2').value, async () => undefined), { kind: 'retry' })
+    emitAttempt(host, agent, 'attempt-3', textDeltas('third attempt mentions badword again'))
+    const final = await host.finishListener(successfulFinish(agent, 'attempt-3').value, async () => 'downstream-accepted')
+    assert.equal(final, 'downstream-accepted')
+    const retries = events.filter((event) => event.type === 'llm/retry').map((event) => event.data)
+    const starts = events.filter((event) => event.type === 'llm/retry-started').map((event) => event.data)
+    assert.equal(retries.length, 2)
+    assert.equal(starts.length, 2)
+    assert.deepEqual(retries.map((entry) => entry.retry), [1, 2])
+    assert.equal(retries[0].retryId, retries[1].retryId, 'one policy chain keeps one retryId')
+    assert.deepEqual(retries.map((entry) => entry.maxRetries), [2, 2])
+    assert.deepEqual(starts.map((entry) => entry.retry), [1, 2])
+    assert.equal(starts[0].retryId, retries[0].retryId)
+    assert.match(loggedText(host.logs), /keyword retries exhausted/)
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetryDefaultLimitIsOne() {
+  const host = mount({ keywordRetryKeywords: 'badword' })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('badword'))
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => undefined), { kind: 'retry' })
+    assert.equal(events[0].data.maxRetries, 1)
+    emitAttempt(host, agent, 'attempt-2', textDeltas('badword again'))
+    assert.equal(await host.finishListener(successfulFinish(agent, 'attempt-2').value, async () => undefined), undefined)
+    assert.equal(events.filter((event) => event.type === 'llm/retry').length, 1)
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetryDisabledOrNoMatchPassesThrough() {
+  const { agent, events } = autoAgent()
+  // Empty keyword list: the feature is off even with the default limit.
+  const empty = mount()
+  try {
+    emitAttempt(empty, agent, 'attempt-1', textDeltas('badword'))
+    let nextCalls = 0
+    assert.equal(await empty.finishListener(successfulFinish(agent, 'attempt-1').value, async () => { nextCalls += 1; return 'next' }), 'next')
+    assert.equal(nextCalls, 1)
+    // A match without keywords in the response just passes through.
+    emitAttempt(empty, agent, 'attempt-2', textDeltas('clean answer'))
+    assert.equal(await empty.finishListener(successfulFinish(agent, 'attempt-2').value, async () => undefined), undefined)
+    assert.equal(events.length, 0)
+  } finally {
+    empty.dispose()
+  }
+  // keywordRetryMax: 0 disables a configured list.
+  const zero = mount({ keywordRetryMax: 0, keywordRetryKeywords: 'badword' })
+  try {
+    emitAttempt(zero, agent, 'attempt-3', textDeltas('badword'))
+    assert.equal(await zero.finishListener(successfulFinish(agent, 'attempt-3').value, async () => undefined), undefined)
+    assert.equal(events.length, 0)
+  } finally {
+    zero.dispose()
+  }
+}
+
+async function keywordRetryDownstreamWins() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'badword' })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('badword'))
+    const decision = await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => ({ kind: 'retry' }))
+    assert.deepEqual(decision, { kind: 'retry' })
+    assert.equal(events.length, 0, 'a downstream retry owns the attempt; no keyword retry event is added')
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetryUsesCaseInsensitiveMatch() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: '错误, Error' })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('an unexpected ERROR occurred'))
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => undefined), { kind: 'retry' })
+    assert.equal(events[0].data.retry, 1)
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetryIgnoresReasoningText() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'badword' })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', [
+      { type: 'reasoning-delta', index: 0, text: 'thinking about badword' },
+      ...textDeltas('clean visible answer'),
+    ])
+    assert.equal(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => undefined), undefined)
+    assert.equal(events.length, 0, 'reasoning content is not the response body')
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetryFallsBackToBlockEndText() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: 'badword' })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', [{ type: 'block-end', index: 0, block: { type: 'text', text: 'only a final block has badword' } }])
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => undefined), { kind: 'retry' })
+    assert.equal(events[0].type, 'llm/retry')
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetrySkipsAbortedSignal() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'badword' })
+  const { agent, events } = autoAgent()
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('badword'))
+    const request = successfulFinish(agent, 'attempt-1')
+    request.controller.abort()
+    assert.equal(await host.finishListener(request.value, async () => undefined), undefined)
+    assert.equal(events.length, 0)
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetryIgnoresOtherAttemptsAndEndedStreams() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'badword' })
+  const { agent, events } = autoAgent()
+  try {
+    // Text streamed by another agent must not affect this agent's attempt.
+    emitAttempt(host, { id: 'other-agent' }, 'attempt-1', textDeltas('badword'))
+    assert.equal(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => undefined), undefined)
+    assert.equal(events.length, 0)
+    // A finished stream is forgotten; its text cannot trigger a later finish.
+    emitAttempt(host, agent, 'attempt-2', textDeltas('badword'), { end: true })
+    assert.equal(await host.finishListener(successfulFinish(agent, 'attempt-2').value, async () => undefined), undefined)
+    assert.equal(events.length, 0)
+    // Disposal forgets buffered text for that agent.
+    emitAttempt(host, agent, 'attempt-3', textDeltas('badword'))
+    host.disposedListener({ agent })
+    assert.equal(await host.finishListener(successfulFinish(agent, 'attempt-3').value, async () => undefined), undefined)
+    assert.equal(events.length, 0)
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetryRecordsRefusedAppend() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'badword' })
+  const agent = { id: 'session-1', session: { append: () => { throw new Error('log closed') } } }
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('badword'))
+    assert.equal(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => 'accepted'), 'accepted')
+    const logged = loggedText(host.logs)
+    assert.match(logged, /could not record a keyword retry/)
+    assert.match(logged, /log closed/)
+  } finally {
+    host.dispose()
+  }
+}
+
+/** Canonical request state of one session, as the agent loop exposes it. */
+function outboundRequest() {
+  const header = {
+    config: { provider: 'scnet', model: 'deepseek-chat', temperature: 0.2, maxTokens: 4096 },
+    adapterDefaults: { reasoningEffort: true },
+    tools: [{
+      name: 'read_file',
+      description: 'Read a file',
+      parameters: { type: 'object', properties: { path: { type: 'string' } } },
+    }],
+  }
+  const messages = [
+    { id: 'm1', role: 'system', content: [{ type: 'text', text: 'You are DSH.' }] },
+    { id: 'm2', role: 'user', content: [{ type: 'text', text: 'Please inspect the log.' }] },
+    {
+      id: 'm3',
+      role: 'assistant',
+      content: [{ type: 'tool-call', toolCallId: 'c1', toolName: 'read_file', input: { path: 'a.log' } }],
+    },
+    { id: 'm4', role: 'tool', content: [{ type: 'tool-result', toolCallId: 'c1', content: [{ type: 'text', text: 'trace' }] }] },
+  ]
+  const toolHistory = { active: [{ name: 'read_file', description: 'Read a file' }], additions: [], removals: [] }
+  return { header, messages, toolHistory }
+}
+
+async function keywordRetryPersistsTheExactOutboundRequest() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'BadWord, 其他' })
+  const { header, messages, toolHistory } = outboundRequest()
+  const { agent, events, state } = autoAgent({ header, messages, toolHistory })
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('The answer contains badword.'))
+    // The capture belongs to the attempt that was sent: anything appended to
+    // the session while the response streamed must not rewrite it.
+    state.messages = [...messages, { id: 'late', role: 'user', content: [{ type: 'text', text: 'steered later' }] }]
+    state.header = { config: { provider: 'changed', model: 'changed' } }
+    state.toolHistory = { active: [], additions: [], removals: [] }
+    const decision = await host.finishListener(successfulFinish(agent, 'attempt-1', { config: { provider: 'scnet' } }).value, async () => undefined)
+    assert.deepEqual(decision, { kind: 'retry' })
+    const retry = events[0].data
+    assert.equal(retry.keyword, 'BadWord', 'the configured spelling of the matched keyword is kept')
+    assert.deepEqual(retry.request, {
+      ...header.config,
+      messages,
+      toolHistory,
+      tools: header.tools,
+      sessionId: 'session-1',
+      adapterDefaults: header.adapterDefaults,
+    })
+    assert.ok(!JSON.stringify(retry.request).includes('steered later'), 'later session changes never enter the snapshot')
+    assert.ok(!('signal' in retry.request), 'the abort signal is not persisted')
+    assert.equal(JSON.parse(JSON.stringify(retry.request)).messages.length, 4, 'the snapshot is plain JSON')
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetryKeepsHugeRequestsComplete() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: 'badword' })
+  const { header } = outboundRequest()
+  const huge = 'sentinel ' + 'x'.repeat(300_000) + ' -END'
+  const messages = [
+    { id: 'big-system', role: 'system', content: [{ type: 'text', text: huge }] },
+    { id: 'u1', role: 'user', content: [{ type: 'text', text: 'badword' }] },
+  ]
+  const { agent, events } = autoAgent({ header, messages })
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('badword'))
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => undefined), { kind: 'retry' })
+    const persisted = events[0].data.request.messages[0].content[0].text
+    assert.equal(persisted.length, huge.length, 'no character of a huge request is dropped')
+    assert.equal(persisted, huge)
+    assert.ok(persisted.startsWith('sentinel ') && persisted.endsWith(' -END'))
+    assert.equal(events[0].data.request.messages.length, 2)
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetryCapturesOnFirstChunkWithoutStartFrame() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: 'badword' })
+  const { header, messages, toolHistory } = outboundRequest()
+  const { agent, events } = autoAgent({ header, messages, toolHistory })
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('badword'), { start: false })
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => undefined), { kind: 'retry' })
+    assert.deepEqual(events[0].data.request.messages, messages)
+    assert.equal(events[0].data.request.provider, 'scnet')
+  } finally {
+    host.dispose()
+  }
+}
+
+async function keywordRetryRequestCaptureFailureStillRetries() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: 'badword' })
+  const { agent, events } = autoAgent({ fail: true })
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('badword'))
+    assert.deepEqual(await host.finishListener(successfulFinish(agent, 'attempt-1').value, async () => undefined), { kind: 'retry' })
+    const retry = events[0].data
+    assert.equal(retry.retry, 1)
+    assert.equal(retry.keyword, 'badword')
+    assert.ok(!('request' in retry), 'an unreadable request does not block the retry')
+    assert.match(loggedText(host.logs), /could not capture the request/)
+  } finally {
+    host.dispose()
+  }
+}
+
+async function failedAttemptsDoNotRecordKeywordRequests() {
+  const host = mount({ keywordRetryMax: 2, keywordRetryKeywords: 'badword', autoRetryMax: 0 })
+  const { header, messages, toolHistory } = outboundRequest()
+  const { agent, events } = autoAgent({ header, messages, toolHistory })
+  const finish = finishPayload({
+    agent,
+    attemptId: 'attempt-1',
+    reason: { kind: 'error', failure: { message: 'boom badword', code: 'NETWORK' } },
+  })
+  try {
+    emitAttempt(host, agent, 'attempt-1', textDeltas('badword'))
+    const pending = host.finishListener(finish.value, async () => undefined)
+    await settle()
+    assert.equal(events.length, 0, 'a failed attempt never records a keyword retry request')
+    host.disposedListener({ agent })
+    await pending
+  } finally {
+    host.dispose()
+  }
+}
+
 const tests = [
   ['explicit retry resumes the failed step', retryDecision],
   ['cancel ends the wait without retrying', cancelDecision],
@@ -592,6 +970,22 @@ const tests = [
   ['a repeated failure supersedes the earlier wait', repeatedFailureSupersedesWaiter],
   ['logs never contain the failure message', logsNeverContainFailureMessage],
   ['a command without a waiter warns', missingWaiterWarns],
+  ['a response keyword retries the step with official events', keywordRetryMatchesStreamedBody],
+  ['keyword retries continue one chain up to the limit', keywordRetryContinuesChainToLimit],
+  ['the default keyword retry limit is one', keywordRetryDefaultLimitIsOne],
+  ['disabled or unmatched keyword settings pass through', keywordRetryDisabledOrNoMatchPassesThrough],
+  ['a downstream retry wins over a keyword match', keywordRetryDownstreamWins],
+  ['keyword matching ignores case', keywordRetryUsesCaseInsensitiveMatch],
+  ['reasoning text is not the response body', keywordRetryIgnoresReasoningText],
+  ['a final text block without deltas still matches', keywordRetryFallsBackToBlockEndText],
+  ['an aborted signal skips the keyword retry', keywordRetrySkipsAbortedSignal],
+  ['other attempts and ended streams never match', keywordRetryIgnoresOtherAttemptsAndEndedStreams],
+  ['a refused retry-event append passes through', keywordRetryRecordsRefusedAppend],
+  ['a keyword retry persists the exact request that was sent', keywordRetryPersistsTheExactOutboundRequest],
+  ['a keyword retry keeps huge requests complete', keywordRetryKeepsHugeRequestsComplete],
+  ['a stream without a start frame captures on its first chunk', keywordRetryCapturesOnFirstChunkWithoutStartFrame],
+  ['an unreadable request still schedules the keyword retry', keywordRetryRequestCaptureFailureStillRetries],
+  ['failed attempts never record keyword request content', failedAttemptsDoNotRecordKeywordRequests],
 ]
 
 for (const [name, run] of tests) {

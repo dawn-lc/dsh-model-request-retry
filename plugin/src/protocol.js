@@ -24,6 +24,18 @@ export const MAX_AUTO_RETRY_DELAY_MS = 600_000
 /** Stable policy key written on plugin-owned retry events. */
 export const AUTO_RETRY_POLICY_KEY = 'model-request-retry:auto'
 
+/** Policy key for retries triggered by a response keyword. */
+export const KEYWORD_RETRY_POLICY_KEY = 'model-request-retry:keyword'
+
+/** Failure code recorded on keyword-triggered retry events. */
+export const KEYWORD_RETRY_FAILURE_CODE = 'KEYWORD_MATCH'
+
+/** Keyword retry defaults and bounds. Empty keywords disable the feature. */
+export const DEFAULT_KEYWORD_RETRY_MAX = 1
+export const MAX_KEYWORD_RETRY = 10
+export const MAX_KEYWORD_COUNT = 100
+export const MAX_KEYWORD_TEXT_LENGTH = 4000
+
 /** Global slash command that settles the waiter from the conversation button. */
 export const COMMAND_NAME = 'retry-model'
 
@@ -113,6 +125,84 @@ export function readAutoRetry(config) {
     initialDelayMs: number('autoRetryInitialDelayMs', DEFAULT_AUTO_RETRY_INITIAL_DELAY_MS, 0, MAX_AUTO_RETRY_DELAY_MS),
     maxDelayMs: number('autoRetryMaxDelayMs', DEFAULT_AUTO_RETRY_MAX_DELAY_MS, 0, MAX_AUTO_RETRY_DELAY_MS),
   }
+}
+
+/**
+ * Split the configured keyword text into a clean, deduplicated list.
+ *
+ * Entries may be separated by ASCII or full-width commas, semicolons, or line
+ * breaks. Surrounding whitespace is removed, inner spaces are kept, case-only
+ * duplicates collapse onto the first spelling, and the list is bounded.
+ * @param raw - raw keyword string (or an array of strings).
+ * @returns the keywords in configuration order.
+ */
+export function parseKeywordList(raw) {
+  const text = Array.isArray(raw)
+    ? raw.filter(item => typeof item === 'string').join(',')
+    : typeof raw === 'string'
+      ? raw
+      : ''
+  const seen = new Set()
+  const keywords = []
+  for (const part of text.split(/[\n\r,，、;；]+/)) {
+    const keyword = part.trim()
+    if (keyword === '') continue
+    const folded = keyword.toLowerCase()
+    if (seen.has(folded)) continue
+    seen.add(folded)
+    keywords.push(keyword)
+    if (keywords.length >= MAX_KEYWORD_COUNT) break
+  }
+  return keywords
+}
+
+/**
+ * Read the keyword-retry settings from the entry config.
+ *
+ * Missing or mistyped values keep the defaults. A maximum of 0 disables
+ * keyword retries. Keywords accept a string or an array; the stored text is
+ * trimmed and bounded so a bad config cannot grow the config row without limit.
+ * @param config - raw plugin row config, if any.
+ * @returns validated keyword-retry settings and the stored keyword text.
+ */
+export function readKeywordRetry(config) {
+  const unwrap = (value) => value !== null && typeof value === 'object' && typeof value.get === 'function'
+    ? value.get()
+    : value
+  const rawMax = unwrap(config !== null && typeof config === 'object' ? config.keywordRetryMax : undefined)
+  const maxRetries = typeof rawMax === 'number' && Number.isFinite(rawMax)
+    ? Math.min(MAX_KEYWORD_RETRY, Math.max(0, Math.floor(rawMax)))
+    : DEFAULT_KEYWORD_RETRY_MAX
+  const rawKeywords = unwrap(config !== null && typeof config === 'object' ? config.keywordRetryKeywords : undefined)
+  const text = Array.isArray(rawKeywords)
+    ? rawKeywords.filter(item => typeof item === 'string').join(', ')
+    : typeof rawKeywords === 'string'
+      ? rawKeywords
+      : ''
+  const raw = text.trim().slice(0, MAX_KEYWORD_TEXT_LENGTH)
+  return { maxRetries, keywords: parseKeywordList(raw), raw }
+}
+
+/**
+ * Find the first configured keyword contained in a response text.
+ *
+ * Matching is a case-insensitive substring test over the whole body, so a
+ * keyword survives line breaks and does not need word boundaries.
+ * @param text - the assistant response body.
+ * @param keywords - configured keywords or their raw string.
+ * @returns the first matching keyword, or null when nothing matches.
+ */
+export function findKeyword(text, keywords) {
+  if (typeof text !== 'string' || text === '') return null
+  const list = Array.isArray(keywords) ? keywords : parseKeywordList(keywords)
+  if (list.length === 0) return null
+  const haystack = text.toLowerCase()
+  for (const keyword of list) {
+    if (typeof keyword !== 'string') continue
+    const needle = keyword.trim().toLowerCase()
+    if (needle !== '' && haystack.includes(needle)) return keyword
+  }
+  return null
 }
 
 /** Failure codes that describe a connection or transient provider condition. */

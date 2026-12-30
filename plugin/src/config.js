@@ -17,11 +17,14 @@ import {
   DEFAULT_AUTO_RETRY_INITIAL_DELAY_MS,
   DEFAULT_AUTO_RETRY_MAX,
   DEFAULT_AUTO_RETRY_MAX_DELAY_MS,
+  DEFAULT_KEYWORD_RETRY_MAX,
   DEFAULT_TIMEOUT_MS,
   MAX_AUTO_RETRY,
   MAX_AUTO_RETRY_DELAY_MS,
+  MAX_KEYWORD_RETRY,
   MAX_TIMEOUT_MS,
   readAutoRetry,
+  readKeywordRetry,
   readTimeout,
 } from './protocol.js'
 
@@ -35,16 +38,23 @@ const AUTO_RETRY_INITIAL_DELAY_DESCRIPTION =
   'Initial delay in milliseconds before the first plugin-owned automatic retry.'
 const AUTO_RETRY_MAX_DELAY_DESCRIPTION =
   'Maximum delay in milliseconds between plugin-owned automatic retries.'
+const KEYWORD_RETRY_MAX_DESCRIPTION =
+  'Bounded same-step retries when a successful response body contains a retry keyword; 0 disables keyword retries.'
+const KEYWORD_RETRY_KEYWORDS_DESCRIPTION =
+  'Keywords that trigger a retry when they appear anywhere in the visible response body. Separate with commas, semicolons, or line breaks; matching ignores case.'
 
 /** The validated shape every resolution path produces. */
 function validate(value) {
   const auto = readAutoRetry(value)
+  const keyword = readKeywordRetry(value)
   return {
     value: {
       timeoutMs: readTimeout(value),
       autoRetryMax: auto.maxRetries,
       autoRetryInitialDelayMs: auto.initialDelayMs,
       autoRetryMaxDelayMs: auto.maxDelayMs,
+      keywordRetryMax: keyword.maxRetries,
+      keywordRetryKeywords: keyword.raw,
     },
   }
 }
@@ -162,6 +172,19 @@ export const Config = typeof z === 'function'
         .default(DEFAULT_AUTO_RETRY_MAX_DELAY_MS)
         .volatile()
         .description(AUTO_RETRY_MAX_DELAY_DESCRIPTION),
+      keywordRetryMax: z
+        .number()
+        .step(1)
+        .min(0)
+        .max(MAX_KEYWORD_RETRY)
+        .default(DEFAULT_KEYWORD_RETRY_MAX)
+        .volatile()
+        .description(KEYWORD_RETRY_MAX_DESCRIPTION),
+      keywordRetryKeywords: z
+        .string()
+        .default('')
+        .volatile()
+        .description(KEYWORD_RETRY_KEYWORDS_DESCRIPTION),
     })
     .default({})
   : fallbackConfig

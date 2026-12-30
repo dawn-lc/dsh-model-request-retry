@@ -2,6 +2,22 @@
 
 Notable changes to `dsh-model-request-retry` are documented here.
 
+## [3.1.0] - 2026-12-31
+
+### Added
+
+- **Keyword-triggered retries.** Configure `keywordRetryKeywords` (a comma-, semicolon-, or line-break-separated list; Chinese `，；、` also work; up to 100 keywords / 4000 characters; case-insensitive substring match) and `keywordRetryMax` (`0`–`10`, default `1`). When a **successful** model request streams a visible response body containing any configured keyword, the attempt is discarded and the same request is retried immediately — the response is not committed and none of its tool calls run. Reasoning/thinking blocks, tool-call arguments and tool output are not scanned. Retries are bounded per turn/step by `keywordRetryMax`, independent of `autoRetryMax`; when the keyword budget is exhausted the response is accepted. Each keyword retry is recorded as the official `llm/retry` / `llm/retry-started` pair under policy key `model-request-retry:keyword` with `delayMs: 0` and failure code `KEYWORD_MATCH`, so Chat renders its built-in retry progress row. The durable reason never echoes the response text, and logs never print response text or keywords. A downstream retry decision (for example a built-in retry policy) wins and is not counted as a keyword retry. Empty keywords or `keywordRetryMax: 0` disables the feature.
+- **Settings card rows.** The plugin settings page now has **Keyword retries** (0–10, default 1) and **Retry keywords** (single-line native `Input` up to 320px wide and 60% of the row, left-aligned, placeholder explaining the format; auto-saves trimmed text on blur/Enter, Esc discards, clearing saves an empty string and disables keyword retries). Eight locale dictionaries carry the new labels and placeholder.
+- **Outbound request shown for keyword retries.** Each keyword-triggered retry now displays a row titled **Content sent to the model** in the conversation (eight locales): the matched keyword, retry number, message/tool counts, and the complete pretty-printed request JSON — request configuration (provider, model, and the other request fields), `messages`, `tools`, `toolHistory`, and `sessionId`. The Host captures the canonical request from the session when the triggering attempt starts streaming (`requestHeader()`, `deriveMessages()`, `toolHistory()`) and persists it as `request` (with `keyword`) on the official `llm/retry` event, so the row survives reload, reopen, and fork. Nothing is truncated or sampled: very large requests are shown in full. The row is expanded by default, can be collapsed and reopened, and uses DSH's native `DisclosureRow` and `CodeBlock` (with copy). If the session state is unreadable the retry still runs with `keyword` only; failed attempts and non-keyword retry policies never record a request.
+
+### Changed
+
+- `src/protocol.js` exports `parseKeywordList`, `readKeywordRetry`, `findKeyword`, `KEYWORD_RETRY_POLICY_KEY`, `KEYWORD_RETRY_FAILURE_CODE`, `DEFAULT_KEYWORD_RETRY_MAX`, `MAX_KEYWORD_RETRY`, `MAX_KEYWORD_COUNT` and `MAX_KEYWORD_TEXT_LENGTH`.
+- The Host tracks streamed visible text per attempt (`agent/assistant-stream` `text-delta`, with a final `block-end` text fallback) in a bounded in-memory map and forgets it when the attempt ends, a successful finish is evaluated, the agent is disposed, or the plugin unloads.
+- The Host Config schema and `cordis.patch.yml` default config gain `keywordRetryMax` and `keywordRetryKeywords`; the scoped stylesheet gains two rules for the keyword input and four layout hooks for the request panel (27 rules total).
+- The Client registers a second Conversation Definition (`model-request-retry-request`) and `conversation.chat.node` renderer that reads the durable `request`/`keyword` fields of keyword-policy `llm/retry` events.
+- Tests: protocol helpers, host keyword retry lifecycle (16 cases, including exact request capture, huge-request completeness, capture fallback, and 300,000-character payloads), settings card keyword field behaviour and validation, client request Definition/rendering (verbatim non-truncated JSON, default-expanded and collapsed states, locales), and the style contract now cover the new feature.
+
 ## [3.0.3] - 2026-12-30
 
 ### Fixed

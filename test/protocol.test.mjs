@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import {
   COMMAND_NAME,
+  DEFAULT_KEYWORD_RETRY_MAX,
   DEFAULT_TIMEOUT_MS,
+  KEYWORD_RETRY_FAILURE_CODE,
+  KEYWORD_RETRY_POLICY_KEY,
+  MAX_KEYWORD_COUNT,
+  MAX_KEYWORD_RETRY,
+  MAX_KEYWORD_TEXT_LENGTH,
   MAX_TIMEOUT_MS,
   MIN_TIMEOUT_MS,
   NO_LIVE_AGENT_TEXT,
@@ -9,8 +15,11 @@ import {
   TURN_RETRY_TEXT,
   WAIT_REASONS,
   autoRetryCategory,
+  findKeyword,
   parseInvocation,
+  parseKeywordList,
   readAutoRetry,
+  readKeywordRetry,
   readTimeout,
   shouldHold,
 } from '../plugin/src/protocol.js'
@@ -104,5 +113,47 @@ assert.equal(autoRetryCategory({ message: 'payment required', code: 'HTTP_402', 
 assert.equal(autoRetryCategory({ message: 'bad gateway', code: 'HTTP_502', status: 502 }), 'network')
 assert.equal(autoRetryCategory(null), null)
 assert.equal(autoRetryCategory({}), null)
+
+// Keyword retries: constants, list parsing, config clamping, and matching.
+assert.equal(DEFAULT_KEYWORD_RETRY_MAX, 1)
+assert.equal(MAX_KEYWORD_RETRY, 10)
+assert.equal(MAX_KEYWORD_COUNT, 100)
+assert.equal(KEYWORD_RETRY_POLICY_KEY, 'model-request-retry:keyword')
+assert.equal(KEYWORD_RETRY_FAILURE_CODE, 'KEYWORD_MATCH')
+assert.equal(typeof MAX_KEYWORD_TEXT_LENGTH, 'number')
+
+assert.deepEqual(parseKeywordList(undefined), [])
+assert.deepEqual(parseKeywordList(null), [])
+assert.deepEqual(parseKeywordList(''), [])
+assert.deepEqual(parseKeywordList('   , ,;  '), [])
+assert.deepEqual(parseKeywordList('alpha, beta，gamma；delta; epsilon\nzeta、eta'), ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta'])
+assert.deepEqual(parseKeywordList('  bad word ,  other  '), ['bad word', 'other'])
+assert.deepEqual(parseKeywordList('Error, error, ERROR, 失败, 失败'), ['Error', '失败'])
+assert.deepEqual(parseKeywordList(['a', 1, null, 'b']), ['a', 'b'])
+assert.equal(parseKeywordList(Array.from({ length: 150 }, (_, index) => 'k' + index)).length, 100)
+
+assert.deepEqual(readKeywordRetry(undefined), { maxRetries: 1, keywords: [], raw: '' })
+assert.deepEqual(readKeywordRetry({ keywordRetryMax: 0, keywordRetryKeywords: 'a, b' }), { maxRetries: 0, keywords: ['a', 'b'], raw: 'a, b' })
+assert.deepEqual(readKeywordRetry({ keywordRetryMax: 99, keywordRetryKeywords: ' x , X , y ' }), { maxRetries: 10, keywords: ['x', 'y'], raw: 'x , X , y' })
+assert.equal(readKeywordRetry({ keywordRetryMax: -5 }).maxRetries, 0)
+assert.equal(readKeywordRetry({ keywordRetryMax: 2.9 }).maxRetries, 2)
+assert.equal(readKeywordRetry({ keywordRetryMax: 'bad' }).maxRetries, 1)
+assert.equal(readKeywordRetry({ keywordRetryMax: Number.NaN }).maxRetries, 1)
+assert.equal(readKeywordRetry({ keywordRetryMax: { get: () => 4 } }).maxRetries, 4)
+assert.deepEqual(readKeywordRetry({ keywordRetryKeywords: ['foo', 'bar'] }).keywords, ['foo', 'bar'])
+assert.equal(readKeywordRetry({ keywordRetryKeywords: ['foo', 'bar'] }).raw, 'foo, bar')
+assert.equal(readKeywordRetry({ keywordRetryKeywords: 'x'.repeat(5000) }).raw.length, MAX_KEYWORD_TEXT_LENGTH)
+assert.deepEqual(readKeywordRetry({ keywordRetryKeywords: { get: () => 'wrapped' } }).keywords, ['wrapped'])
+
+assert.equal(findKeyword('Hello World', ['world']), 'world')
+assert.equal(findKeyword('The ERROR happened', 'error'), 'error')
+assert.equal(findKeyword('line one\nbadword\nline three', ['badword']), 'badword')
+assert.equal(findKeyword('这个问题包含敏感词在内', ['无关', '敏感词']), '敏感词')
+assert.equal(findKeyword('nothing here', ['missing']), null)
+assert.equal(findKeyword('', ['x']), null)
+assert.equal(findKeyword('abc', []), null)
+assert.equal(findKeyword('abc', ''), null)
+assert.equal(findKeyword('abc', ['', '  ']), null)
+assert.equal(findKeyword(null, ['x']), null)
 
 console.log('protocol: all tests passed')
