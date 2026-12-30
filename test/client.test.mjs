@@ -342,17 +342,24 @@ assert.equal(renderRow({ visibility: 'hidden' }), null)
 assert.equal(renderRow({ states: [false, null, null] }), null)
 
 // A visible failure is a DSH FailureNotice with the retry action, followed by
-// a shared outline Button for Dismiss. The plugin renders no markup of its own
-// beyond plain semantic containers.
+// a shared ghost Button for Dismiss. Both sit in one scoped flex row so the
+// Dismiss control stays on the right of the notice rather than falling below
+// the card as a stray block.
 const noticeOf = (tree) => collect(tree, node => node.type === primitivesStub.FailureNotice)
 const buttonsOf = (tree) => collect(tree, node => node.type === primitivesStub.Button)
+const statusOf = (tree) => collect(tree, node => node.props !== undefined && node.props.className === 'dsh-mrr-failure-status')
 const row = renderRow()
 assert.equal(row.type, 'div')
 assert.equal(row.props.role, 'group')
+assert.equal(row.props.className, 'dsh-mrr-failure')
 assert.equal(row.props['aria-label'], 'Model request failed')
 assert.equal(row.props['data-model-request-retry'], 7)
+const rowKids = row.children.flat(Infinity)
+assert.equal(rowKids.length, 2, 'the notice and the trailing action slot are the only row children')
 const notices = noticeOf(row)
 assert.equal(notices.length, 1)
+assert.equal(notices[0].props.className, 'dsh-mrr-failure-notice')
+assert.equal(rowKids[0], notices[0])
 assert.match(notices[0].props.message, /Model request failed/)
 assert.match(notices[0].props.message, /HTTP 502/)
 assert.match(notices[0].props.message, /SERVER/)
@@ -361,6 +368,8 @@ assert.equal(notices[0].props.retryDisabled, false)
 assert.equal(notices[0].props.retryBusy, false)
 const dismissNodes = buttonsOf(row)
 assert.equal(dismissNodes.length, 1)
+assert.equal(rowKids[1], dismissNodes[0])
+assert.equal(dismissNodes[0].props.className, 'dsh-mrr-failure-dismiss')
 assert.equal(textOf(dismissNodes[0]), 'Dismiss')
 
 // An AUTH failure never displays the raw provider message.
@@ -404,6 +413,10 @@ const stoppingRow = renderRow({ states: [true, 'cancel', null, false] })
 assert.equal(buttonsOf(stoppingRow).length, 0)
 assert.equal(noticeOf(stoppingRow)[0].props.retryDisabled, true)
 assert.ok(textOf(stoppingRow).includes('Stopping'))
+assert.equal(stoppingRow.children.flat(Infinity).length, 2, 'the stopping status keeps the trailing action slot')
+assert.equal(statusOf(stoppingRow).length, 1, 'the stopping status is the styled trailing slot, not bare copy')
+assert.equal(textOf(statusOf(stoppingRow)[0]), 'Stopping…')
+assert.equal(stoppingRow.children.flat(Infinity)[1], statusOf(stoppingRow)[0])
 
 // While Retry is pending the notice reports the busy state for its button.
 const retryingRow = renderRow({ states: [true, 'retry', null, false] })

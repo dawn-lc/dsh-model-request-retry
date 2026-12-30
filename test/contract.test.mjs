@@ -12,7 +12,7 @@ const pluginDir = path.join(repoRoot, 'plugin')
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-model-request-retry')
-assert.equal(manifest.version, '3.0.0')
+assert.equal(manifest.version, '3.0.1')
 assert.equal(manifest.engines?.dsh, '^0.4.0-rc.1')
 assert.equal(manifest.private, undefined)
 assert.equal(manifest.license, 'SEE LICENSE IN LICENSE')
@@ -60,7 +60,7 @@ assert.ok(manifest.files.includes('LICENSE'))
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
-assert.equal(rootManifest.version, '3.0.0')
+assert.equal(rootManifest.version, '3.0.1')
 assert.equal(rootManifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
@@ -150,9 +150,9 @@ assert.ok(clientSource.includes(`'retry-model'`) || clientSource.includes('retry
 // --- Shared styling contract ------------------------------------------------
 // Controls come from DSH's shared UI primitives resolved through the page's
 // baseline module table. The only plugin CSS is a scoped layout sheet for the
-// compact settings card: dsh-mrr-* classes only, layout and state helpers
-// only, DSW tokens for every color, no self-drawn control skin or pseudo
-// selectors, and no inline style objects.
+// failure row and the compact settings card: dsh-mrr-* classes only, layout
+// and state helpers only, DSW tokens for every color, no self-drawn control
+// skin or pseudo selectors, and no inline style objects.
 assert.ok(clientSource.includes("require('@deepseek-ai/dsh-client-ui-primitives/client')"), 'client resolves DSH primitives through the loader')
 const primitiveImport = clientSource.match(/const \{([^}]+)\} = require\('@deepseek-ai\/dsh-client-ui-primitives\/client'\)/)
 assert.ok(primitiveImport, 'client destructures the shared primitives')
@@ -210,10 +210,11 @@ function parseCssRules(text) {
   return rules
 }
 const cssRules = parseCssRules(cssText)
-assert.ok(cssRules.length >= 12, 'the scoped layout sheet keeps the compact card rules')
+assert.ok(cssRules.length >= 15, 'the scoped layout sheet keeps the failure row and compact card rules')
 assert.ok(cssRules.every(rule => rule.media === null || /^@media \(max-width:\d+px\)$/.test(rule.media)))
 
 const ALLOWED_CLASSES = new Set([
+  'dsh-mrr-failure', 'dsh-mrr-failure-notice', 'dsh-mrr-failure-dismiss', 'dsh-mrr-failure-status',
   'dsh-mrr-settings', 'dsh-mrr-settings-group', 'dsh-mrr-settings-title', 'dsh-mrr-settings-intro',
   'dsh-mrr-settings-fields', 'dsh-mrr-field', 'dsh-mrr-row', 'dsh-mrr-label',
   'dsh-mrr-input', 'dsh-mrr-input-invalid', 'dsh-mrr-input-disabled',
@@ -304,6 +305,28 @@ assert.equal(invalidRule.get('border-color'), 'var(--dsw-alias-state-error-prima
 const disabledRule = declarationsOf('.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-disabled')
 assert.deepEqual([...disabledRule.keys()], ['opacity'])
 assert.equal(disabledRule.get('opacity'), '.5')
+
+// The failure row is one flex line: the native FailureNotice takes the
+// remaining width and the trailing Dismiss button or stopping status stays
+// beside it, vertically centred, instead of dropping below the notice card.
+const failureRowRule = declarationsOf('.dsh-mrr-failure')
+assert.deepEqual([...failureRowRule.keys()].sort(), ['align-items', 'display', 'gap'])
+assert.equal(failureRowRule.get('display'), 'flex')
+assert.equal(failureRowRule.get('align-items'), 'center')
+assert.equal(failureRowRule.get('gap'), '8px')
+const failureNoticeRule = declarationsOf('.dsh-mrr-failure-notice')
+assert.deepEqual([...failureNoticeRule.keys()].sort(), ['flex', 'min-width'])
+assert.equal(failureNoticeRule.get('flex'), '1 1 auto')
+assert.equal(failureNoticeRule.get('min-width'), '0')
+const failureDismissRule = declarationsOf('.dsh-mrr-failure-dismiss')
+assert.deepEqual([...failureDismissRule.keys()], ['flex'])
+assert.equal(failureDismissRule.get('flex'), 'none')
+const failureStatusRule = declarationsOf('.dsh-mrr-failure-status')
+assert.deepEqual([...failureStatusRule.keys()].sort(), ['color', 'flex', 'font-size', 'line-height'])
+assert.equal(failureStatusRule.get('flex'), 'none')
+assert.equal(failureStatusRule.get('color'), 'var(--dsw-alias-label-secondary)')
+assert.equal(failureStatusRule.get('font-size'), '12px')
+assert.equal(failureStatusRule.get('line-height'), '18px')
 
 // The unified user-plugin settings style (v3): container, heading, intro,
 // two-column rows, label typography, and footer/status copy share one spec.

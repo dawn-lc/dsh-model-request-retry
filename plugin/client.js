@@ -25,13 +25,19 @@ window.__ModuleLoader__.load({
     const MAX_ANCESTOR_DEPTH = 64
 
     /**
-     * Scoped layout and state helpers for the settings card. Controls come from
-     * DSH's shared primitives, so this sheet carries no control skin: it only
-     * places the title, rows, and labels, fixes the native Input wrapper at the
-     * original 118px with right-aligned numbers, and maps invalid/disabled
-     * states to DSW tokens. Every rule is scoped to dsh-mrr-* classes.
+     * Scoped layout and state helpers for the failure row and settings card.
+     * Controls come from DSH's shared primitives, so this sheet carries no
+     * control skin: it only places the notice beside its Dismiss/stopping slot
+     * on one right-aligned action line, lays out the title, rows, and labels,
+     * fixes the native Input wrapper at the original 118px with right-aligned
+     * numbers, and maps invalid/disabled states to DSW tokens. Every rule is
+     * scoped to dsh-mrr-* classes.
      */
     const CSS = [
+      '.dsh-mrr-failure{display:flex;align-items:center;gap:8px}',
+      '.dsh-mrr-failure-notice{flex:1 1 auto;min-width:0}',
+      '.dsh-mrr-failure-dismiss{flex:none}',
+      '.dsh-mrr-failure-status{flex:none;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
       '.dsh-mrr-settings{box-sizing:border-box;display:flex;flex-direction:column;width:100%;max-width:960px;padding:4px 0;color:var(--dsw-alias-label-primary)}',
       '.dsh-mrr-settings-group{display:flex;flex-direction:column}',
       '.dsh-mrr-settings-title{margin:0;color:inherit;font-size:16px;font-weight:600;line-height:24px;letter-spacing:.01em}',
@@ -674,8 +680,10 @@ window.__ModuleLoader__.load({
             : t('message.fallback')
       const code = failure === null || typeof failure !== 'object' || failure.code === undefined ? '' : failure.code
       // The failure text lives in DSH's own FailureNotice, which supplies the
-      // notice styling, the inline Retry button and the busy spinner; Dismiss is
-      // a shared Button. No plugin CSS participates.
+      // notice styling, the inline Retry button and the busy spinner. Dismiss is
+      // a shared ghost Button and the stopping state is plain status copy; the
+      // scoped root row keeps that trailing slot on the same line as the notice
+      // instead of letting it fall underneath as a stray block.
       const noticeText = [
         t('message.title') + ': ' + message + (code === '' ? '' : ' (' + code + ')'),
         mode === 'turn' ? t('message.turnRetry') : '',
@@ -686,9 +694,11 @@ window.__ModuleLoader__.load({
         'aria-label': t('message.title'),
         'aria-busy': busy !== null || undefined,
         'data-model-request-retry': seq,
+        className: 'dsh-mrr-failure',
       }, [
         h(FailureNotice, {
           key: 'notice',
+          className: 'dsh-mrr-failure-notice',
           message: noticeText,
           role: 'status',
           retryLabel: busy === 'retry' ? t('status.retrying') : t('action.retry'),
@@ -697,9 +707,9 @@ window.__ModuleLoader__.load({
           onRetry: () => run('retry'),
         }),
         busy === 'cancel'
-          ? h('span', { key: 'stopping', role: 'status' }, t('status.dismissing'))
+          ? h('span', { key: 'stopping', className: 'dsh-mrr-failure-status', role: 'status' }, t('status.dismissing'))
           : busy === null
-            ? h(Button, { key: 'dismiss', variant: 'ghost', size: 'sm', onClick: dismiss }, t('action.dismiss'))
+            ? h(Button, { key: 'dismiss', variant: 'ghost', size: 'sm', className: 'dsh-mrr-failure-dismiss', onClick: dismiss }, t('action.dismiss'))
             : null,
       ])
     }

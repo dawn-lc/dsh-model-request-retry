@@ -2,6 +2,12 @@
 
 Notable changes to `dsh-model-request-retry` are documented here.
 
+## [3.0.1] - 2026-12-28
+
+### Fixed
+
+- **Failure-row actions stay together.** 3.0.0 rendered Dismiss as the next block after the native `FailureNotice` card, so “放弃” dropped onto its own line at the left below the notice, and the cancelling status did the same. The failure row is now one scoped flex line: the native notice keeps the remaining width while the shared ghost Dismiss button — or the stopping status — sits beside it on the right, vertically centred. Dismiss no longer shrinks or wraps its label, and `FailureNotice` still supplies the message styling, inline Retry button and busy spinner. Behaviour is unchanged.
+
 ## [3.0.0] - 2026-12-28
 
 ### Changed
