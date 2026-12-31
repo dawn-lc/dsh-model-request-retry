@@ -45,7 +45,7 @@ window.__ModuleLoader__.load({
      */
     const CSS = [
       '.dsh-mrr-failure{display:flex;flex-wrap:wrap;align-items:center;background:var(--dsw-alias-bg-module-platform);border-radius:var(--dsw-radius-md)}',
-      '.dsh-mrr-failure-notice{flex:1 1 auto;min-width:0}',
+      '.dsh-mrr-failure-notice{flex:1 1 0;min-width:0}',
       '.dsh-mrr-failure-dismiss{flex:none;margin-right:12px}',
       '.dsh-mrr-failure-status{flex:none;margin-right:12px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
       '.dsh-mrr-settings{box-sizing:border-box;display:flex;flex-direction:column;width:100%;max-width:960px;padding:4px 0;color:var(--dsw-alias-label-primary)}',

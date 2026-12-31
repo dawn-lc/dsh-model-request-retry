@@ -1,3 +1,13 @@
+## [3.1.3] - 2026-12-31
+
+### Fixed
+
+- **Dismiss stays beside Retry when a failure row carries the request panel.** In 3.1.2 the failure card gained `flex-wrap:wrap` plus a full-width request panel, while the failure notice kept `flex:1 1 auto`. With a long provider error message the notice's auto flex basis filled the whole first line and pushed the trailing ghost Dismiss button underneath it (the user saw Dismiss on its own line below the notice). The notice now uses a zero flex basis (`flex:1 1 0;min-width:0`), so the notice and the trailing Dismiss/stopping slot shrink together on the first line, Retry remains inline inside the notice, and only the full-width request panel wraps to the row below; the 12px right inset stays intact. Measured with DSH's real primitive CSS and compiled Button/FailureNotice rules: before, the notice spanned 1114px and Dismiss sat at x=33 on the next line; after, the notice is 1058px, Retry right edge 1079, Dismiss at x=1091–1135 on the same centre line (y=252), with the request panel starting beneath at y=302 and 12px side insets. The contract test pins the notice's `flex:1 1 0` so the auto basis cannot regress.
+
+### Changed
+
+- Version 3.1.3: scoped stylesheet rule count unchanged (28 rules; only the notice's flex value changed). The contract test pins the zero-basis notice layout and the plugin README (both languages) describes it.
+
 # Changelog
 
 Notable changes to `dsh-model-request-retry` are documented here.
