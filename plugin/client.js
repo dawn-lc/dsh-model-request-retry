@@ -17,6 +17,8 @@ window.__ModuleLoader__.load({
     const REQUEST_KIND = 'model-request-retry-request'
     /** Host's keyword retry policy key recorded on the official retry event. */
     const KEYWORD_RETRY_POLICY_KEY = 'model-request-retry:keyword'
+    /** Host route serving the outbound request of a held failed attempt. */
+    const REQUEST_SNAPSHOT_PATH = '/api/local/dsh-model-request-retry/request'
     /** Host command that settles the suspended request. */
     const COMMAND = 'retry-model'
     /** Host's stable "nothing is pending" text; the Client explains it locally. */
@@ -42,7 +44,7 @@ window.__ModuleLoader__.load({
      * to DSW tokens. Every rule is scoped to dsh-mrr-* classes.
      */
     const CSS = [
-      '.dsh-mrr-failure{display:flex;align-items:center;background:var(--dsw-alias-bg-module-platform);border-radius:var(--dsw-radius-md)}',
+      '.dsh-mrr-failure{display:flex;flex-wrap:wrap;align-items:center;background:var(--dsw-alias-bg-module-platform);border-radius:var(--dsw-radius-md)}',
       '.dsh-mrr-failure-notice{flex:1 1 auto;min-width:0}',
       '.dsh-mrr-failure-dismiss{flex:none;margin-right:12px}',
       '.dsh-mrr-failure-status{flex:none;margin-right:12px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
@@ -69,6 +71,7 @@ window.__ModuleLoader__.load({
       '.dsh-mrr-request-disclosure{min-width:0}',
       '.dsh-mrr-request-icon{display:inline-flex;align-items:center;font-size:10px;line-height:1}',
       '.dsh-mrr-request-code{min-width:0;margin-top:8px}',
+      '.dsh-mrr-failure .dsh-mrr-request{flex:1 1 100%;min-width:0;margin:8px 12px 12px}',
     ].join('')
 
     /**
@@ -124,6 +127,7 @@ window.__ModuleLoader__.load({
       'request.tools': 'Tools',
       'request.copy': 'Copy',
       'request.copied': 'Copied',
+      'request.failureTitle': 'Content sent to the model (this failed request)',
     }
 
     const zh = {
@@ -171,6 +175,7 @@ window.__ModuleLoader__.load({
       'request.tools': '工具数',
       'request.copy': '复制',
       'request.copied': '已复制',
+      'request.failureTitle': '实际发送给模型的内容（本次失败请求）',
     }
 
     const ja = {
@@ -218,6 +223,7 @@ window.__ModuleLoader__.load({
       'request.tools': 'ツール数',
       'request.copy': 'コピー',
       'request.copied': 'コピーしました',
+      'request.failureTitle': 'モデルへ送信した内容（失敗したリクエスト）',
     }
 
     const es = {
@@ -265,6 +271,7 @@ window.__ModuleLoader__.load({
       'request.tools': 'Herramientas',
       'request.copy': 'Copiar',
       'request.copied': 'Copiado',
+      'request.failureTitle': 'Contenido enviado al modelo (esta solicitud fallida)',
     }
 
     const fr = {
@@ -312,6 +319,7 @@ window.__ModuleLoader__.load({
       'request.tools': 'Outils',
       'request.copy': 'Copier',
       'request.copied': 'Copié',
+      'request.failureTitle': 'Contenu envoyé au modèle (cette requête échouée)',
     }
 
     const de = {
@@ -359,6 +367,7 @@ window.__ModuleLoader__.load({
       'request.tools': 'Werkzeuge',
       'request.copy': 'Kopieren',
       'request.copied': 'Kopiert',
+      'request.failureTitle': 'An das Modell gesendeter Inhalt (diese fehlgeschlagene Anfrage)',
     }
 
     const ru = {
@@ -406,6 +415,7 @@ window.__ModuleLoader__.load({
       'request.tools': 'Инструменты',
       'request.copy': 'Копировать',
       'request.copied': 'Скопировано',
+      'request.failureTitle': 'Содержимое, отправленное модели (этот неудачный запрос)',
     }
 
     const pt = {
@@ -453,6 +463,7 @@ window.__ModuleLoader__.load({
       'request.tools': 'Ferramentas',
       'request.copy': 'Copiar',
       'request.copied': 'Copiado',
+      'request.failureTitle': 'Conteúdo enviado ao modelo (esta solicitação com falha)',
     }
 
     /**
@@ -787,7 +798,7 @@ window.__ModuleLoader__.load({
      * @param props - Chat node owner props plus the localized translator and
      *   the Session-bound Host command bridge.
      */
-    function RetryRow({ node, t, retry }) {
+    function RetryRow({ node, t, retry, loadRequest }) {
       const data = node.data
       const failure = data.failure
       const seq = data.seq
@@ -796,13 +807,29 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(null)
       const [error, setError] = React.useState(null)
       const [done, setDone] = React.useState(false)
+      const [requestOpen, setRequestOpen] = React.useState(false)
+      const [requestState, setRequestState] = React.useState(null)
 
       React.useEffect(() => {
         setReady(false)
         setBusy(null)
         setError(null)
         setDone(false)
+        setRequestOpen(false)
+        setRequestState(null)
         const timer = setTimeout(() => setReady(true), REVEAL_DELAY_MS)
+        // Probe once for this failure's outbound request. A historical row whose
+        // snapshot the Host no longer holds simply renders without the panel.
+        if (typeof loadRequest === 'function') {
+          const turn = typeof data.turn === 'number' ? data.turn : 0
+          loadRequest(turn).then((request) => {
+            setRequestState(request !== null && typeof request === 'object' ? request : 'unavailable')
+          }, () => {
+            setRequestState('unavailable')
+          })
+        } else {
+          setRequestState('unavailable')
+        }
         return () => clearTimeout(timer)
       }, [seq])
 
@@ -839,6 +866,10 @@ window.__ModuleLoader__.load({
         run('cancel')
       }
 
+      const toggleRequest = () => {
+        setRequestOpen((value) => !value)
+      }
+
       if (node.visibility !== 'visible' || !ready || done) return null
 
       // AUTH messages may reach the renderer through older durable attempts;
@@ -861,6 +892,18 @@ window.__ModuleLoader__.load({
         mode === 'turn' ? t('message.turnRetry') : '',
         error === null ? '' : error,
       ].filter(part => part !== '').join(' ')
+      // The failed attempt's own outbound request, fetched lazily from the Host
+      // when the disclosure is opened. It is collapsed by default like the
+      // keyword-retry request rows; the title always names what it is.
+      const requestReady = requestState !== null && typeof requestState === 'object'
+      const requestText = requestReady ? JSON.stringify(requestState, null, 2) : ''
+      const requestMessages = requestReady && Array.isArray(requestState.messages) ? requestState.messages.length : 0
+      const requestTools = requestReady && Array.isArray(requestState.tools) ? requestState.tools.length : 0
+      const requestTitle = [
+        t('request.failureTitle'),
+        t('request.messages') + ': ' + requestMessages + ' · ' + t('request.tools') + ': ' + requestTools,
+        requestOpen ? t('request.collapse') : t('request.expand'),
+      ].join(' · ')
       return h('div', {
         role: 'group',
         'aria-label': t('message.title'),
@@ -887,6 +930,29 @@ window.__ModuleLoader__.load({
           : busy === null
             ? h(Button, { key: 'dismiss', variant: 'ghost', size: 'sm', className: 'dsh-mrr-failure-dismiss', onClick: dismiss }, t('action.dismiss'))
             : null,
+        requestReady
+          ? h('div', { key: 'request', className: 'dsh-mrr-request' }, [
+            h(DisclosureRow, {
+              key: 'disclosure',
+              icon: h('span', { key: 'icon', className: 'dsh-mrr-request-icon' }, '{ }'),
+              title: requestTitle,
+              open: requestOpen,
+              expandable: true,
+              expandOnRowClick: true,
+              onToggle: toggleRequest,
+              className: 'dsh-mrr-request-disclosure',
+            }, requestOpen
+              ? h(CodeBlock, {
+                key: 'code',
+                code: requestText,
+                lang: 'json',
+                copyLabel: t('request.copy'),
+                copiedLabel: t('request.copied'),
+                className: 'dsh-mrr-request-code',
+              })
+              : null),
+          ])
+          : null,
       ])
     }
 
@@ -1135,16 +1201,17 @@ window.__ModuleLoader__.load({
      * The outbound request behind one keyword-triggered retry, shown verbatim.
      * The request was captured by the Host when the attempt started; nothing
      * is truncated or sampled here, so even a very large prompt, tool catalog
-     * or history stays inspectable. The disclosure is open by default so the
-     * content is visible as soon as the keyword retry appears; collapsing only
-     * hides the JSON until it is expanded again.
+     * or history stays inspectable. The disclosure is collapsed by default so
+     * the conversation stays compact; its title still names the matched
+     * keyword, retry number, and counts. Expanding shows the full JSON and
+     * collapsing only hides it again; nothing is truncated or sampled.
      * @param props - Chat node owner props: the view node, translator.
      */
     function KeywordRequestRow({ node, t }) {
       const data = node?.data
       const request = data?.request
       const available = request !== null && typeof request === 'object'
-      const [open, setOpen] = React.useState(true)
+      const [open, setOpen] = React.useState(false)
       const text = React.useMemo(
         () => (open && available ? JSON.stringify(request, null, 2) : ''),
         [open, available, request],
@@ -1207,6 +1274,18 @@ window.__ModuleLoader__.load({
               ? '/' + COMMAND + ' cancel' + argument
               : '/' + COMMAND + argument
             return ctx.remote.commands.execute(target.sessionId, line, [])
+          },
+          loadRequest: (turn) => {
+            if (typeof fetch !== 'function') return Promise.resolve(null)
+            const url = REQUEST_SNAPSHOT_PATH + '?sessionId=' + encodeURIComponent(sessionId) + '&turn=' + encodeURIComponent(String(turn))
+            return fetch(url, { method: 'GET', headers: { accept: 'application/json' }, credentials: 'same-origin' }).then((response) => {
+              if (response === null || typeof response !== 'object' || response.ok !== true) return null
+              return response.json().then((body) => {
+                if (body === null || typeof body !== 'object' || body.ok !== true) return null
+                const request = body.request
+                return request !== null && typeof request === 'object' ? request : null
+              })
+            }).catch(() => null)
           },
         }),
       }, RetryRow))

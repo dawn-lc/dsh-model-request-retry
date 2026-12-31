@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { apply } from '../plugin/index.js'
-import { NO_LIVE_AGENT_TEXT, NO_WAITING_TEXT } from '../plugin/src/protocol.js'
+import { NO_LIVE_AGENT_TEXT, NO_WAITING_TEXT, REQUEST_SNAPSHOT_PATH } from '../plugin/src/protocol.js'
 
 /**
  * Build the smallest Host context surface `apply` uses.
@@ -13,6 +13,7 @@ function mount(config = {}, agents = new Map()) {
   let disposedListener
   let streamListener
   let command
+  let snapshotRoute
   const disposers = []
   const logs = []
   const record = (level) => (...args) => logs.push({ level, args })
@@ -24,6 +25,24 @@ function mount(config = {}, agents = new Map()) {
       if (name === 'agent/assistant-stream') streamListener = fn
     },
     inject(deps, callback) {
+      if (deps.join(',') === 'connection') {
+        callback({
+          effect(fn) {
+            const dispose = fn()
+            disposers.push(dispose)
+            return () => {}
+          },
+          connection: {
+            fetch: {
+              register(route) {
+                snapshotRoute = route
+                return () => { snapshotRoute = undefined }
+              },
+            },
+          },
+        })
+        return
+      }
       assert.deepEqual(deps, ['commands', 'agents'])
       callback({
         commands: {
@@ -51,6 +70,7 @@ function mount(config = {}, agents = new Map()) {
     command,
     disposedListener,
     streamListener,
+    get route() { return snapshotRoute },
     logs,
     dispose() {
       for (const dispose of disposers.reverse()) dispose?.()
@@ -1140,6 +1160,110 @@ async function requestErrorKeywordRetryCapturesRequestAtFailure() {
   }
 }
 
+// --- Request snapshot route for manual failure rows -------------------------
+
+/** Call the local snapshot route the way the Client does. */
+async function fetchHeldRequest(host, query = '') {
+  assert.ok(host.route, 'the request snapshot route is registered')
+  assert.equal(host.route.path, REQUEST_SNAPSHOT_PATH)
+  assert.deepEqual([...host.route.methods], ['GET'])
+  return host.route.fetch(new Request('http://127.0.0.1:3080' + REQUEST_SNAPSHOT_PATH + query, { method: 'GET' }))
+}
+
+// A failure that no keyword catches (the provider's output-moderation
+// PI_AI_ERROR) still serves the exact request that failed, captured when the
+// attempt started, while the manual row waits for the user.
+async function heldFailureServesItsOutboundRequest() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: 'data_inspection_failed', autoRetryMax: 0 })
+  const { header, messages, toolHistory, adapterDefaults } = outboundRequest()
+  // outboundRequest() has no adapterDefaults; build one explicitly below.
+  const requestState = { header: { ...header, adapterDefaults: { reasoningEffort: true } }, messages, toolHistory }
+  const { agent, state } = autoAgent(requestState)
+  const failure = { code: 'PI_AI_ERROR', message: 'Output data may contain inappropriate content.' }
+  try {
+    emitAttempt(host, agent, 'attempt-1', [], { end: true, endEventType: 'assistant/attempt' })
+    state.messages = [...messages, { id: 'late', role: 'user', content: [{ type: 'text', text: 'steered later' }] }]
+    state.header = { config: { provider: 'mutated' } }
+    const pending = host.finishListener(failedFinish(agent, 'attempt-1', failure, { config: { provider: 'scnet' } }).value, async () => undefined)
+    await settle()
+    const response = await fetchHeldRequest(host, '?sessionId=session-1&turn=1')
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8')
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    const body = await response.json()
+    assert.equal(body.ok, true)
+    assert.deepEqual(body.request.messages, messages, 'the start-captured request is served, not a later recapture')
+    assert.deepEqual(body.request.tools, header.tools)
+    assert.equal(body.request.provider, 'scnet')
+    assert.equal(body.request.model, 'deepseek-chat')
+    assert.equal(body.request.sessionId, 'session-1')
+    assert.deepEqual(body.request.adapterDefaults, { reasoningEffort: true })
+    assert.ok(!JSON.stringify(body.request).includes('steered later'))
+    assert.deepEqual(body.request.toolHistory, toolHistory)
+    // Disposing the agent releases the waiter and drops the served snapshot.
+    host.disposedListener({ agent })
+    await pending
+    const gone = await fetchHeldRequest(host, '?sessionId=session-1&turn=1')
+    assert.equal(gone.status, 404)
+    assert.equal((await gone.json()).error, 'unavailable')
+  } finally {
+    host.dispose()
+  }
+}
+
+async function requestSnapshotRouteValidatesQueries() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: 'data_inspection_failed', autoRetryMax: 0 })
+  try {
+    for (const query of ['', '?sessionId=session-1', '?turn=1', '?sessionId=&turn=1', '?sessionId=session-1&turn=abc', '?sessionId=session-1&turn=-1', '?sessionId=session-1&turn=1.5']) {
+      const response = await fetchHeldRequest(host, query)
+      assert.equal(response.status, 400, 'invalid query: ' + query)
+      assert.equal((await response.json()).error, 'invalid_request')
+    }
+    const unknown = await fetchHeldRequest(host, '?sessionId=other-session&turn=1')
+    assert.equal(unknown.status, 404)
+    assert.equal((await unknown.json()).error, 'unavailable')
+    const unknownTurn = await fetchHeldRequest(host, '?sessionId=session-1&turn=9')
+    assert.equal(unknownTurn.status, 404)
+    // The handler itself rejects a non-GET call defensively.
+    const post = await host.route.fetch(new Request('http://127.0.0.1:3080' + REQUEST_SNAPSHOT_PATH + '?sessionId=session-1&turn=1', { method: 'POST' }))
+    assert.equal(post.status, 405)
+    assert.equal((await post.json()).error, 'method_not_allowed')
+  } finally {
+    host.dispose()
+  }
+}
+
+// A failure that IS caught by a keyword stores the snapshot too, so after the
+// budget is spent the manual row still shows the last failed attempt's own
+// request rather than the earlier retry's snapshot.
+async function manualRowAfterExhaustedKeywordRetryServesLatestFailureRequest() {
+  const host = mount({ keywordRetryMax: 1, keywordRetryKeywords: 'data_inspection_failed', autoRetryMax: 0 })
+  const { header, messages, toolHistory } = outboundRequest()
+  const { agent, state, events } = autoAgent({ header, messages, toolHistory })
+  const failure = { code: 'INVALID_REQUEST', message: '400 data_inspection_failed' }
+  try {
+    emitAttempt(host, agent, 'attempt-1', [], { end: true, endEventType: 'assistant/attempt' })
+    assert.deepEqual(await host.finishListener(failedFinish(agent, 'attempt-1', failure).value, async () => undefined), { kind: 'retry' })
+    assert.equal(events[0].type, 'llm/retry')
+    // The retried attempt runs with one extra message and then fails again;
+    // its own snapshot must be what the manual row serves.
+    const retryMessages = [...messages, { id: 'm-retry', role: 'user', content: [{ type: 'text', text: 'system update for the retry' }] }]
+    state.messages = retryMessages
+    emitAttempt(host, agent, 'attempt-2', [], { end: true, endEventType: 'assistant/attempt' })
+    const pending = host.finishListener(failedFinish(agent, 'attempt-2', failure).value, async () => undefined)
+    await settle()
+    assert.equal(events.filter((event) => event.type === 'llm/retry').length, 1, 'the keyword budget is spent after one retry')
+    const response = await fetchHeldRequest(host, '?sessionId=session-1&turn=1')
+    assert.equal(response.status, 200)
+    const body = await response.json()
+    assert.deepEqual(body.request.messages, retryMessages, 'the manual row serves the failed retry attempt request')
+    host.disposedListener({ agent })
+    await pending
+  } finally {
+    host.dispose()
+  }
+}
+
 const tests = [
   ['explicit retry resumes the failed step', retryDecision],
   ['cancel ends the wait without retrying', cancelDecision],
@@ -1200,6 +1324,9 @@ const tests = [
   ['the keyword chain spans failure and success matches', keywordChainSpansFailureAndSuccessMatches],
   ['a keyword chain continues from failure to success in one step', keywordChainContinuesFromFailureToSuccessWithoutDisposal],
   ['request-error keyword retry captures the request at failure time', requestErrorKeywordRetryCapturesRequestAtFailure],
+  ['a held failure serves its outbound request over the local route', heldFailureServesItsOutboundRequest],
+  ['the request snapshot route validates its queries', requestSnapshotRouteValidatesQueries],
+  ['after the keyword budget the manual row serves the latest failed request', manualRowAfterExhaustedKeywordRetryServesLatestFailureRequest],
 ]
 
 for (const [name, run] of tests) {

@@ -39,6 +39,7 @@ import {
   KEYWORD_RETRY_FAILURE_CODE,
   KEYWORD_RETRY_POLICY_KEY,
   NO_LIVE_AGENT_TEXT,
+  REQUEST_SNAPSHOT_PATH,
   NO_WAITING_TEXT,
   TURN_RETRY_TEXT,
   WAIT_REASONS,
@@ -61,6 +62,7 @@ const LOG_PREFIX = 'model-request-retry:'
 const MAX_TRACKED_ATTEMPTS = 64
 const MAX_TRACKED_ATTEMPT_TEXT = 4_000_000
 const MAX_KEYWORD_STATES = 256
+const MAX_REQUEST_SNAPSHOTS = 64
 
 /** Neutral durable reason recorded on a keyword-triggered retry. */
 const KEYWORD_RETRY_MESSAGE = 'Response contained a configured keyword.'
@@ -105,6 +107,22 @@ function errorMessage(error) {
 }
 
 /**
+ * Build one JSON response for the local request-snapshot route.
+ * @param body - JSON-serializable payload.
+ * @param status - HTTP status code.
+ * @returns a buffered Response with no-store caching.
+ */
+function jsonResponse(body, status) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  })
+}
+
+/**
  * Mount the manual-retry host behavior.
  * @param ctx - plugin context.
  * @param config - raw plugin row config (`{ timeoutMs }`).
@@ -132,6 +150,16 @@ export function apply(ctx, config) {
    * the owning agent or on unload.
    */
   const failedSnapshots = new Map()
+
+  /**
+   * Request snapshots of terminal failures held for the user, keyed
+   * `agentId:turn`. They are served read-only over the authenticated local
+   * route so a manual failure row can show the request that actually failed
+   * (for example a provider output-moderation rejection whose error body does
+   * not match any keyword). Entries are bounded, replaced by a later failure
+   * in the same turn, and dropped on agent disposal or plugin unload.
+   */
+  const requestSnapshots = new Map()
 
   /** Plugin-lifetime cancellation; released on unload so no wait outlives the fiber. */
   const lifetime = new AbortController()
@@ -517,6 +545,15 @@ export function apply(ctx, config) {
     const downstream = await next()
     const { agent, turn, step, signal, retryPolicy } = payload
     if (!shouldHold({ downstream, signal, failure, retryPolicy })) return downstream
+    // Remember the request of the attempt that failed so the manual row can
+    // serve it on demand; a later failure in the same turn replaces it.
+    const snapshotKey = `${agent.id}:${turn}`
+    if (snapshot !== null && snapshot !== undefined) {
+      requestSnapshots.set(snapshotKey, snapshot)
+      pruneOldest(requestSnapshots, MAX_REQUEST_SNAPSHOTS)
+    } else {
+      requestSnapshots.delete(snapshotKey)
+    }
     // A keyword found in the error body retries first and immediately; the
     // caller owns the retry decision and the chain keeps its budget independently.
     const keyword = maybeKeywordRetryOnFailure(payload, failure, snapshot)
@@ -646,6 +683,9 @@ export function apply(ctx, config) {
     for (const key of [...failedSnapshots.keys()]) {
       if (key.startsWith(prefix)) failedSnapshots.delete(key)
     }
+    for (const key of [...requestSnapshots.keys()]) {
+      if (key.startsWith(prefix)) requestSnapshots.delete(key)
+    }
   })
 
   ctx.inject(['commands', 'agents'], (commandCtx) => {
@@ -687,6 +727,44 @@ export function apply(ctx, config) {
     })
   })
 
+  // Read-only local route for the manual failure row: serves the outbound
+  // request of the failed attempt held for this turn. The connection channel
+  // already enforces authenticated owner-only admission; the handler only
+  // reads the snapshot map by exact session id and turn.
+  ctx.inject(['connection'], (routeCtx) => {
+    routeCtx.effect(() => {
+      const dispose = routeCtx.connection.fetch.register({
+        path: REQUEST_SNAPSHOT_PATH,
+        methods: ['GET'],
+        requestBody: 'buffered',
+        fetch: (request) => {
+          if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'method_not_allowed' }, 405)
+          let url
+          try {
+            url = new URL(request.url)
+          } catch {
+            return jsonResponse({ ok: false, error: 'invalid_request' }, 400)
+          }
+          const sessionId = url.searchParams.get('sessionId') ?? ''
+          const turnText = url.searchParams.get('turn') ?? ''
+          if (sessionId === '' || sessionId.length > 256 || !/^\d{1,9}$/.test(turnText)) {
+            return jsonResponse({ ok: false, error: 'invalid_request' }, 400)
+          }
+          const snapshot = requestSnapshots.get(`${sessionId}:${Number(turnText)}`)
+          if (snapshot === undefined) return jsonResponse({ ok: false, error: 'unavailable' }, 404)
+          return jsonResponse({ ok: true, request: snapshot }, 200)
+        },
+      })
+      return () => {
+        try {
+          return dispose?.()
+        } catch {
+          return undefined
+        }
+      }
+    }, 'model-request-retry: request snapshot route')
+  })
+
   // Resolve outstanding waits on unload so the loop is never left suspended by
   // a plugin that no longer exists.
   ctx.effect(() => () => {
@@ -695,6 +773,7 @@ export function apply(ctx, config) {
     keywordStates.clear()
     attemptTexts.clear()
     failedSnapshots.clear()
+    requestSnapshots.clear()
     for (const waiter of [...pending.values()]) waiter.settle(undefined, WAIT_REASONS.unload)
   }, 'model-request-retry: release suspended requests')
 }

@@ -12,6 +12,7 @@ import {
   MIN_TIMEOUT_MS,
   NO_LIVE_AGENT_TEXT,
   NO_WAITING_TEXT,
+  REQUEST_SNAPSHOT_PATH,
   TURN_RETRY_TEXT,
   WAIT_REASONS,
   autoRetryCategory,
@@ -156,6 +157,8 @@ assert.equal(findKeyword('abc', []), null)
 assert.equal(findKeyword('abc', ''), null)
 assert.equal(findKeyword('abc', ['', '  ']), null)
 assert.equal(findKeyword(null, ['x']), null)
+assert.equal(REQUEST_SNAPSHOT_PATH, '/api/local/dsh-model-request-retry/request', 'the local snapshot route stays in sync with the Client')
+assert.ok(REQUEST_SNAPSHOT_PATH.startsWith('/api/local/'), 'the route lives on the authenticated local connection channel')
 // Failed attempts: the searchable error body is the code and message that
 // provider adapters fold the provider's error payload into.
 const inspectionFailure = { code: 'INVALID_REQUEST', message: '400 data: {"error":{"code":"data_inspection_failed","message":"Input text data may contain inappropriate content"}}' }

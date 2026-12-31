@@ -2,6 +2,18 @@
 
 Notable changes to `dsh-model-request-retry` are documented here.
 
+## [3.1.2] - 2026-12-31
+
+### Added
+
+- **Manual failure rows can show the request that actually failed.** Every failure held for the user now exposes a collapsed **Content sent to the model (this failed request)** disclosure beneath the failure card — including failures that match no keyword and offer only Retry/Dismiss, such as the provider's output-moderation `PI_AI_ERROR` (`Output data may contain inappropriate content.`). After `shouldHold` passes, the Host keeps the failed attempt's start-captured request snapshot in a bounded in-memory `requestSnapshots` map (`agentId:turn`, up to 64 entries, replaced by a later failure in the same turn, cleared on agent disposal or plugin unload; never written to the session log). It serves that snapshot read-only through the optional `connection` service at `GET /api/local/dsh-model-request-retry/request?sessionId=…&turn=…` (DSH's authenticated owner-only fetch channel; exact `sessionId` and decimal `turn` only; invalid queries return 400, unknown snapshots 404, non-GET 405, responses are `no-store` JSON). The Client's failure row probes the route once on mount; only when a snapshot is returned does it render the disclosure, collapsed, with message/tool counts in its title. Expanding shows the complete untruncated JSON through DSH's native `CodeBlock` with copy; historical rows, a restarted Host, a released turn, or a missing route render no request panel at all (the failure row stays exactly as before). The manual-row snapshot lives only in Host memory; keyword-retry snapshots remain durable in the session log.
+
+### Changed
+
+- **The keyword-retry request panel is now collapsed by default.** The row still shows its title plus the matched keyword, retry number, message count, and tool count; clicking it expands the full pretty-printed request JSON (nothing truncated or sampled, however large), and clicking again collapses it. This keeps long conversations compact where an expanded multi-hundred-message request would dominate the view; the complete content is one click away and persists in the session log as before.
+- The failure card can wrap: `.dsh-mrr-failure` gains `flex-wrap:wrap` so its new request panel sits on its own full-width row beneath the notice and Retry/Dismiss pair with the card's 12px side insets; the scoped stylesheet gains one rule (28 total). Locale dictionaries gain `request.failureTitle` in all eight languages.
+- Tests and documentation: client rendering tests assert that a fresh keyword request row starts collapsed (no CodeBlock rendered), that expanding shows the verbatim JSON and copy labels, and that toggling collapses it again, in English and Chinese; they also cover the failure-row panel's probe wiring, collapsed/open/unavailable states, a 300,000-character failed request, the injected loader's URL/query/credentials and its fail-closed handling, plus 404/400/405 route responses on the Host side. READMEs (root and plugin, both languages) describe the collapsed-by-default behavior and the manual-failure request panel. Version 3.1.2.
+
 ## [3.1.1] - 2026-12-31
 
 ### Fixed

@@ -65,11 +65,13 @@ git clone https://github.com/dawn-lc/dsh-model-request-retry.git
 如果配置了 `keywordRetryKeywords`（逗号分隔的关键词列表）且 `keywordRetryMax` 不为 0，以下两种情况都会触发立即重试（不会新增用户消息）：
 
 - **成功响应**的可见正文包含任一关键词：该响应被丢弃并重新发送同一请求，不会执行该响应中的工具调用。匹配不区分大小写，只扫描 assistant 的可见正文（不含推理/思考、tool-call 参数和工具输出）。
-- **失败请求**的错误正文包含任一关键词：错误正文指失败码和错误消息，而 provider 返回的原始错误 JSON 就在错误消息里（例如 `400 data: {"error":{"code":"data_inspection_failed",...}}`）。因此把 `data_inspection_failed` 这类错误码填进关键词列表，就能让内容审核等本来自动重试不会处理的失败也立即重跑。匹配同样不区分大小写；被用户中止的请求、下游策略已决定重试的请求以及 `always` 策略不参与。
+- **失败请求**的错误正文包含任一关键词：错误正文指失败码和错误消息，而 provider 返回的原始错误 JSON 就在错误消息里（例如 `400 data: {"error":{"code":"data_inspection_failed",...}}`）。因此把 `data_inspection_failed` 这类错误码填进关键词列表，就能让内容审核等本来自动重试不会处理的失败也立即重跑。匹配同样不区分大小写；被用户中止的请求、下游策略已决定重试的请求以及 `always` 策略不参与。注意关键词只按文字匹配：输出审核错误 `PI_AI_ERROR`（`Output data may contain inappropriate content.`）不含 `data_inspection_failed`，若希望它也自动重试，请把 `PI_AI_ERROR` 或该提示语加入关键词列表；未命中关键词的失败仍会显示手动失败行和折叠的请求内容面板。
 
 重试立即进行，每个 step 最多 `keywordRetryMax` 次，成功与失败命中共享同一条计数链；用尽后，成功响应被接受，失败的请求则按普通路径继续（自动重试或手动决策行）。Chat 会把它显示为内置重试行（policy key `model-request-retry:keyword`，失败码 `KEYWORD_MATCH`）。关键词列表留空或把 `keywordRetryMax` 设为 `0` 即关闭该功能。它与失败自动重试的次数相互独立。
 
-每次关键词重试（无论命中的是成功响应还是失败请求）还会在对话里显示一行 **实际发送给模型的内容**：命中关键词、重试序号、消息数与工具数，以及那次请求的完整 JSON——包括 provider/model 等请求配置、`messages`、`tools`、`toolHistory` 和 `sessionId`。Host 在该次尝试开始流式输出时从会话边界（`requestHeader()`、`deriveMessages()`、`toolHistory()`）捕获请求，并让失败尝试的快照跨过流结束事件保留到 `request-finish`；随官方 `llm/retry` 事件持久化，因此刷新、重开或 fork 后仍可查看。内容不截断、不采样，请求再大也完整显示。该行默认展开，可收起再展开，并可用 `CodeBlock` 自带的复制按钮复制全文。
+每次关键词重试（无论命中的是成功响应还是失败请求）还会在对话里显示一行 **实际发送给模型的内容**：命中关键词、重试序号、消息数与工具数，以及那次请求的完整 JSON——包括 provider/model 等请求配置、`messages`、`tools`、`toolHistory` 和 `sessionId`。Host 在该次尝试开始流式输出时从会话边界（`requestHeader()`、`deriveMessages()`、`toolHistory()`）捕获请求，并让失败尝试的快照跨过流结束事件保留到 `request-finish`；随官方 `llm/retry` 事件持久化，因此刷新、重开或 fork 后仍可查看。内容不截断、不采样，请求再大也完整显示。该行默认折叠——标题仍显示命中关键词、重试序号、消息数与工具数；点击展开后显示完整 JSON，再次点击收起，并可用 `CodeBlock` 自带的复制按钮复制全文。
+
+此外，插件接住的每个失败请求——包括没有命中任何关键词、只显示重试／放弃的手动失败行（例如输出审核 `PI_AI_ERROR`）——也会带一行默认折叠的 **实际发送给模型的内容（本次失败请求）**。该次失败尝试的请求由 Host 记在内存里，展开时 Client 通过已认证的本机路由 `GET /api/local/dsh-model-request-retry/request?sessionId=…&turn=…` 读取；只有 Host 仍持有该快照时才显示这一行，Host 重启或会话已释放后的旧失败行保持原样。展开后同样显示完整不截断的 JSON 并可复制。
 
 ## 配置
 

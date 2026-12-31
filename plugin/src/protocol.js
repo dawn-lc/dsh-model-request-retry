@@ -223,6 +223,9 @@ export function failureKeywordText(failure) {
   return parts.join('\n')
 }
 
+/** Host route that serves the outbound request snapshot of a held failed attempt. */
+export const REQUEST_SNAPSHOT_PATH = '/api/local/dsh-model-request-retry/request'
+
 /** Failure codes that describe a connection or transient provider condition. */
 const NETWORK_RETRY_CODES = new Set([
   'TRANSPORT',

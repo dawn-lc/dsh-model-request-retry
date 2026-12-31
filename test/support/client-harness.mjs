@@ -29,7 +29,7 @@ export const primitivesStub = makePrimitivesStub()
  * @param {object} [primitivesOverride] - primitives surface resolved from the module table.
  * @returns the plugin object the bundle publishes.
  */
-export function loadClient(reactOverride, primitivesOverride) {
+export function loadClient(reactOverride, primitivesOverride, fetchImpl) {
   const source = fs.readFileSync(new URL('../../plugin/client.js', import.meta.url), 'utf8')
   const captured = {}
   const primitives = primitivesOverride ?? primitivesStub
@@ -62,6 +62,7 @@ export function loadClient(reactOverride, primitivesOverride) {
     setTimeout,
     clearTimeout,
     console,
+    fetch: fetchImpl ?? (async () => ({ ok: false, status: 404, json: async () => ({ ok: false, error: 'unavailable' }) })),
   }
   vm.runInNewContext(source, sandbox, { filename: 'client.js' })
   assert.equal(captured.id, 'dsh-model-request-retry')

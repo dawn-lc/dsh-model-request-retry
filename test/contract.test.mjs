@@ -12,7 +12,7 @@ const pluginDir = path.join(repoRoot, 'plugin')
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-model-request-retry')
-assert.equal(manifest.version, '3.1.1')
+assert.equal(manifest.version, '3.1.2')
 assert.equal(manifest.engines?.dsh, '^0.4.0-rc.1')
 assert.equal(manifest.private, undefined)
 assert.equal(manifest.license, 'SEE LICENSE IN LICENSE')
@@ -60,7 +60,7 @@ assert.ok(manifest.files.includes('LICENSE'))
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
-assert.equal(rootManifest.version, '3.1.1')
+assert.equal(rootManifest.version, '3.1.2')
 assert.equal(rootManifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
@@ -338,9 +338,10 @@ assert.equal(disabledRule.get('opacity'), '.5')
 // surface tokens behind the trailing slot, so the native Retry button and the
 // shared ghost Dismiss button read as one action pair inside a single notice.
 const failureRowRule = declarationsOf('.dsh-mrr-failure')
-assert.deepEqual([...failureRowRule.keys()].sort(), ['align-items', 'background', 'border-radius', 'display'])
+assert.deepEqual([...failureRowRule.keys()].sort(), ['align-items', 'background', 'border-radius', 'display', 'flex-wrap'])
 assert.equal(failureRowRule.get('display'), 'flex')
 assert.equal(failureRowRule.get('align-items'), 'center')
+assert.equal(failureRowRule.get('flex-wrap'), 'wrap', 'the request panel can wrap below the notice and actions')
 // No row gap: the notice's own 12px right padding is the spacing to the trailing action.
 // Same surface tokens as the primitive's FailureNotice.module.css.
 assert.equal(failureRowRule.get('background'), 'var(--dsw-alias-bg-module-platform)')
@@ -373,6 +374,13 @@ assert.deepEqual([...declarationsOf('.dsh-mrr-request-code').keys()].sort(), ['m
 for (const selector of ['.dsh-mrr-request', '.dsh-mrr-request-disclosure', '.dsh-mrr-request-code']) {
   assert.equal(declarationsOf(selector).get('min-width'), '0', selector + ' can shrink inside the conversation column')
 }
+// Inside the manual failure card the same disclosure wraps to its own row
+// beneath the notice and action pair, keeping the card's 12px side insets.
+const failureRequestRule = declarationsOf('.dsh-mrr-failure .dsh-mrr-request')
+assert.deepEqual([...failureRequestRule.keys()].sort(), ['flex', 'margin', 'min-width'])
+assert.equal(failureRequestRule.get('flex'), '1 1 100%')
+assert.equal(failureRequestRule.get('min-width'), '0')
+assert.equal(failureRequestRule.get('margin'), '8px 12px 12px')
 assert.ok(!/max-height|overflow\s*:/.test(cssText), 'the request panel never clips or scrolls away captured content')
 
 // The unified user-plugin settings style (v3): container, heading, intro,

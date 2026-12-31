@@ -357,7 +357,7 @@ assert.equal(row.props.className, 'dsh-mrr-failure')
 assert.equal(row.props['aria-label'], 'Model request failed')
 assert.equal(row.props['data-model-request-retry'], 7)
 const rowKids = row.children.flat(Infinity)
-assert.equal(rowKids.length, 3, 'the scoped style, the notice and the trailing action slot are the row children')
+assert.equal(rowKids.length, 4, 'the scoped style, the notice, the trailing action slot and the request panel are the row children')
 assert.equal(rowKids[0].type, 'style', 'the conversation row carries its own scoped stylesheet')
 assert.equal(typeof rowKids[0].children, 'string')
 for (const rule of ['.dsh-mrr-failure{', '.dsh-mrr-failure-notice{', '.dsh-mrr-failure-dismiss{', '.dsh-mrr-settings{']) {
@@ -421,7 +421,7 @@ assert.equal(buttonsOf(stoppingRow).length, 0)
 assert.equal(noticeOf(stoppingRow)[0].props.retryDisabled, true)
 assert.ok(textOf(stoppingRow).includes('Stopping'))
 const stoppingKids = stoppingRow.children.flat(Infinity)
-assert.equal(stoppingKids.length, 3, 'the stopping row keeps its stylesheet, notice and trailing status')
+assert.equal(stoppingKids.length, 4, 'the stopping row keeps its stylesheet, notice, trailing status and request panel')
 assert.equal(stoppingKids[0].type, 'style')
 assert.equal(statusOf(stoppingRow).length, 1, 'the stopping status is the styled trailing slot, not bare copy')
 assert.equal(textOf(statusOf(stoppingRow)[0]), 'Stopping…')
@@ -1044,7 +1044,7 @@ same(requestViewNode.data, { turn: 2, retry: 1, maxRetries: 2, keyword: 'ERROR',
 assert.equal(requestDefinition.buildViewNode({ key: 'x', id: 'y', state: undefined, matches: [] }), null)
 
 const RequestRow = requestSlot.component
-function renderRequestRow({ visibility = 'visible', data = requestViewNode.data, open = true, t = translate } = {}) {
+function renderRequestRow({ visibility = 'visible', data = requestViewNode.data, open = false, t = translate } = {}) {
   hookState.index = 0
   hookState.values = [open]
   return RequestRow({ node: { visibility, data }, t })
@@ -1061,7 +1061,7 @@ for (const rule of ['.dsh-mrr-request{', '.dsh-mrr-request-disclosure{', '.dsh-m
 const disclosures = collect(requestTree, (node) => node.type === primitivesStub.DisclosureRow)
 assert.equal(disclosures.length, 1)
 const disclosure = disclosures[0]
-assert.equal(disclosure.props.open, true, 'the captured request is shown by default')
+assert.equal(disclosure.props.open, false, 'the captured request starts collapsed')
 assert.equal(disclosure.props.expandable, true)
 assert.equal(disclosure.props.expandOnRowClick, true)
 assert.equal(disclosure.props.className, 'dsh-mrr-request-disclosure')
@@ -1071,27 +1071,41 @@ assert.match(disclosure.props.title, /Matched keyword: ERROR/)
 assert.match(disclosure.props.title, /Retry 1\/2/)
 assert.match(disclosure.props.title, /Messages: 2/)
 assert.match(disclosure.props.title, /Tools: 1/)
-assert.match(disclosure.props.title, /Hide request content/)
-const codes = collect(requestTree, (node) => node.type === primitivesStub.CodeBlock)
+assert.match(disclosure.props.title, /Show request content/)
+assert.equal(collect(requestTree, (node) => node.type === primitivesStub.CodeBlock).length, 0, 'a collapsed row renders no code block')
+
+// Expanding reveals the complete captured request verbatim through CodeBlock.
+const expandedTree = renderRequestRow({ open: true })
+const expandedDisclosure = collect(expandedTree, (node) => node.type === primitivesStub.DisclosureRow)[0]
+assert.equal(expandedDisclosure.props.open, true)
+assert.match(expandedDisclosure.props.title, /Hide request content/)
+const codes = collect(expandedTree, (node) => node.type === primitivesStub.CodeBlock)
 assert.equal(codes.length, 1)
 assert.equal(codes[0].props.code, JSON.stringify(sampleRequest, null, 2), 'every captured field is rendered verbatim')
 assert.equal(codes[0].props.lang, 'json')
 assert.equal(codes[0].props.copyLabel, 'Copy')
 assert.equal(codes[0].props.copiedLabel, 'Copied')
 assert.equal(codes[0].props.className, 'dsh-mrr-request-code')
-assert.ok(disclosure.children.flat(Infinity).includes(codes[0]), 'the code block lives inside the disclosure')
+assert.ok(expandedDisclosure.children.flat(Infinity).includes(codes[0]), 'the code block lives inside the disclosure')
 
-// Collapsing hides the code block until the row is opened again.
+// A fresh row starts collapsed; toggling expands it, and toggling again collapses it.
 hookState.index = 0
-hookState.values = [true]
+hookState.values = []
 const interactive = RequestRow({ node: { visibility: 'visible', data: requestViewNode.data }, t: translate })
+assert.equal(collect(interactive, (node) => node.type === primitivesStub.CodeBlock).length, 0, 'fresh rows start collapsed')
+assert.equal(collect(interactive, (node) => node.type === primitivesStub.DisclosureRow)[0].props.open, false)
 collect(interactive, (node) => node.type === primitivesStub.DisclosureRow)[0].props.onToggle()
+assert.equal(hookState.values[0], true)
+hookState.index = 0
+const opened = RequestRow({ node: { visibility: 'visible', data: requestViewNode.data }, t: translate })
+assert.equal(collect(opened, (node) => node.type === primitivesStub.DisclosureRow)[0].props.open, true)
+assert.equal(collect(opened, (node) => node.type === primitivesStub.CodeBlock).length, 1, 'expanding shows the code block')
+collect(opened, (node) => node.type === primitivesStub.DisclosureRow)[0].props.onToggle()
 assert.equal(hookState.values[0], false)
 hookState.index = 0
 const collapsed = RequestRow({ node: { visibility: 'visible', data: requestViewNode.data }, t: translate })
 assert.equal(collect(collapsed, (node) => node.type === primitivesStub.CodeBlock).length, 0)
 assert.match(collect(collapsed, (node) => node.type === primitivesStub.DisclosureRow)[0].props.title, /Show request content/)
-
 // A very large request is serialized and shown in full; nothing is sampled,
 // shortened, or hidden behind a height cap.
 const hugeText = 'BEGIN-' + 'x'.repeat(300_000) + '-END'
@@ -1099,7 +1113,7 @@ const hugeRequest = {
   ...sampleRequest,
   messages: [{ role: 'user', content: [{ type: 'text', text: hugeText }] }, ...sampleRequest.messages],
 }
-const hugeTree = renderRequestRow({ data: { ...requestViewNode.data, request: hugeRequest } })
+const hugeTree = renderRequestRow({ open: true, data: { ...requestViewNode.data, request: hugeRequest } })
 const hugeCode = collect(hugeTree, (node) => node.type === primitivesStub.CodeBlock)[0].props.code
 assert.equal(hugeCode, JSON.stringify(hugeRequest, null, 2))
 assert.ok(hugeCode.includes(hugeText), 'the complete huge request text is rendered')
@@ -1112,13 +1126,219 @@ assert.equal(renderRequestRow({ data: null }), null)
 
 // The row speaks the active locale.
 const zhRequestTree = renderRequestRow({ t: zh })
+assert.ok(zhRequestTree.children.flat(Infinity).some((node) => node !== null && typeof node === 'object' && node.props !== undefined), 'collapsed zh row renders its header')
+assert.equal(collect(zhRequestTree, (node) => node.type === primitivesStub.CodeBlock).length, 0, 'zh row is collapsed by default')
 const zhRequestTitle = collect(zhRequestTree, (node) => node.type === primitivesStub.DisclosureRow)[0].props.title
 assert.match(zhRequestTitle, /实际发送给模型的内容/)
 assert.match(zhRequestTitle, /命中关键词: ERROR/)
 assert.match(zhRequestTitle, /重试 1\/2/)
 assert.match(zhRequestTitle, /消息数: 2/)
-assert.match(zhRequestTitle, /收起请求内容/)
-assert.equal(collect(zhRequestTree, (node) => node.type === primitivesStub.CodeBlock)[0].props.copyLabel, '复制')
+assert.match(zhRequestTitle, /展开请求内容/)
+assert.match(zhRequestTitle, /展开请求内容/)
+const zhExpandedTree = renderRequestRow({ open: true, t: zh })
+assert.equal(collect(zhExpandedTree, (node) => node.type === primitivesStub.CodeBlock)[0].props.copyLabel, '复制')
+
+// --- Manual failure row: its own outbound request panel --------------------
+// Every manual failure row probes the Host's authenticated local route for the
+// request that failed and, when the snapshot is still held, shows a disclosure
+// that starts collapsed. Opening it renders the complete JSON, never truncated.
+const failureRequest = {
+  provider: 'qwen-token-plan-cn',
+  model: 'deepseek-v4.1-flash-1214',
+  reasoningEffort: 'max',
+  messages: [
+    { role: 'system', content: [{ type: 'text', text: 'You are DSH.' }] },
+    { role: 'user', content: [{ type: 'text', text: 'continue the migration' }] },
+  ],
+  tools: [{ name: 'read_file' }],
+  toolHistory: { active: [] },
+  sessionId: 'session-1',
+}
+const failureRequestText = JSON.stringify(failureRequest, null, 2)
+const piAiFailure = { message: 'Output data may contain inappropriate content.', code: 'PI_AI_ERROR' }
+function paintFailureRow({ t = translate, turn = 2, seq = 9, failure = piAiFailure, visibility = 'visible' } = {}) {
+  hookState.index = 0
+  return Row({
+    node: { visibility, data: { seq, failure, mode: 'step', turn } },
+    t,
+    retry: async () => ({ ok: true, value: { result: { kind: 'success' } } }),
+  })
+}
+const failureDisclosureOf = (tree) => collect(tree, (node) => node.type === primitivesStub.DisclosureRow)
+const failureCodeOf = (tree) => collect(tree, (node) => node.type === primitivesStub.CodeBlock)
+const failureRequestPanelOf = (tree) => collect(tree, (node) => node.type === 'div' && node.props?.className === 'dsh-mrr-request')
+
+// Loaded snapshot: the panel is present, collapsed, and shows counts in its title.
+hookState.index = 0
+hookState.values = [true, null, null, false, false, failureRequest]
+const collapsedFailureTree = paintFailureRow({ turn: 7 })
+assert.equal(collapsedFailureTree.props.className, 'dsh-mrr-failure')
+assert.equal(failureRequestPanelOf(collapsedFailureTree).length, 1, 'the failure card carries its request panel as a fourth child')
+assert.equal(collapsedFailureTree.children.flat(Infinity).includes(failureRequestPanelOf(collapsedFailureTree)[0]), true)
+assert.equal(failureDisclosureOf(collapsedFailureTree).length, 1)
+assert.equal(failureDisclosureOf(collapsedFailureTree)[0].props.open, false, 'the failed request starts collapsed')
+assert.match(failureDisclosureOf(collapsedFailureTree)[0].props.title, /Content sent to the model \(this failed request\)/)
+assert.match(failureDisclosureOf(collapsedFailureTree)[0].props.title, /Messages: 2 · Tools: 1/)
+assert.match(failureDisclosureOf(collapsedFailureTree)[0].props.title, /Show request content/)
+assert.equal(failureCodeOf(collapsedFailureTree).length, 0, 'a collapsed failure row renders no code block')
+
+// Opening it reveals the complete request verbatim through CodeBlock.
+failureDisclosureOf(collapsedFailureTree)[0].props.onToggle()
+assert.equal(hookState.values[4], true)
+hookState.index = 0
+const openedFailureTree = paintFailureRow({ turn: 7 })
+assert.equal(failureDisclosureOf(openedFailureTree)[0].props.open, true)
+assert.match(failureDisclosureOf(openedFailureTree)[0].props.title, /Hide request content/)
+const openedFailureCodes = failureCodeOf(openedFailureTree)
+assert.equal(openedFailureCodes.length, 1)
+assert.equal(openedFailureCodes[0].props.code, failureRequestText, 'the failed attempt request is rendered verbatim')
+assert.equal(openedFailureCodes[0].props.lang, 'json')
+assert.equal(openedFailureCodes[0].props.copyLabel, 'Copy')
+assert.ok(failureDisclosureOf(openedFailureTree)[0].children.flat(Infinity).includes(openedFailureCodes[0]))
+
+// Collapsing hides the code again; the loaded snapshot stays available.
+failureDisclosureOf(openedFailureTree)[0].props.onToggle()
+assert.equal(hookState.values[4], false)
+hookState.index = 0
+const reCollapsedFailureTree = paintFailureRow({ turn: 7 })
+assert.equal(failureDisclosureOf(reCollapsedFailureTree)[0].props.open, false)
+assert.equal(failureCodeOf(reCollapsedFailureTree).length, 0)
+
+// No snapshot held by the Host: the row looks exactly like before, with no
+// dead disclosure to click (requestState null before the probe, 'unavailable' after).
+for (const state of [null, 'unavailable']) {
+  hookState.index = 0
+  hookState.values = [true, null, null, false, false, state]
+  const bareFailureTree = paintFailureRow()
+  assert.equal(bareFailureTree.props.className, 'dsh-mrr-failure')
+  assert.equal(failureRequestPanelOf(bareFailureTree).length, 0, 'no request panel for state ' + state)
+  assert.equal(failureDisclosureOf(bareFailureTree).length, 0)
+  assert.equal(bareFailureTree.children.flat(Infinity).filter((child) => child !== null).length, 3, 'only the style, notice and action remain')
+}
+
+// Mount wiring: the effect probes the Host route once with the row's Session
+// and turn, stores the returned snapshot in component state, and the panel
+// then starts collapsed; opening it renders even a 300,000-character request
+// in full.
+const hugeFailureText = 'BEGIN-' + 'y'.repeat(300_000) + '-END'
+const hugeFailureRequest = { ...failureRequest, messages: [{ role: 'user', content: [{ type: 'text', text: hugeFailureText }] }] }
+const probeReact = { ...renderReact, pendingEffects: [], useEffect(fn) { this.pendingEffects.push(fn) } }
+const wiredFetch = []
+const wiredPlugin = loadClient(probeReact, undefined, async (url, init) => {
+  wiredFetch.push({ url, init })
+  return { ok: true, status: 200, json: async () => ({ ok: true, request: hugeFailureRequest }) }
+})
+const wiredRendered = mountClient(wiredPlugin)
+const WiredRow = wiredRendered.slot.component
+const wiredBridge = wiredRendered.slot.options.inject('session-1')
+const wiredProps = {
+  node: { visibility: 'visible', data: { seq: 11, failure: piAiFailure, mode: 'step', turn: 4 } },
+  t: (key) => wiredRendered.dictionaries.en[key],
+  retry: async () => ({ ok: true, value: { result: { kind: 'success' } } }),
+  loadRequest: wiredBridge.loadRequest,
+}
+hookState.index = 0
+hookState.values = [false, null, null, false, false, null]
+probeReact.pendingEffects.length = 0
+assert.equal(WiredRow(wiredProps), null, 'not yet revealed')
+assert.equal(probeReact.pendingEffects.length, 1, 'the row registers one mount effect')
+const cleanupProbe = probeReact.pendingEffects[0]()
+assert.equal(typeof cleanupProbe, 'function', 'the effect returns its timer cleanup')
+assert.equal(wiredFetch.length, 1, 'the effect probes the Host once')
+const wiredUrl = new URL(wiredFetch[0].url, 'http://localhost')
+assert.equal(wiredUrl.pathname, '/api/local/dsh-model-request-retry/request')
+assert.equal(wiredUrl.searchParams.get('sessionId'), 'session-1')
+assert.equal(wiredUrl.searchParams.get('turn'), '4')
+assert.equal(wiredFetch[0].init.method, 'GET')
+assert.equal(wiredFetch[0].init.credentials, 'same-origin')
+await new Promise((resolve) => setTimeout(resolve, 0))
+cleanupProbe()
+assert.equal(JSON.stringify(hookState.values[5]), JSON.stringify(hugeFailureRequest), 'the probed snapshot reaches component state')
+hookState.values[0] = true
+hookState.index = 0
+const wiredCollapsed = WiredRow(wiredProps)
+assert.equal(failureDisclosureOf(wiredCollapsed).length, 1)
+assert.equal(failureDisclosureOf(wiredCollapsed)[0].props.open, false, 'the probed panel starts collapsed')
+assert.equal(failureCodeOf(wiredCollapsed).length, 0)
+failureDisclosureOf(wiredCollapsed)[0].props.onToggle()
+hookState.index = 0
+const wiredOpened = WiredRow(wiredProps)
+const hugeFailureCode = failureCodeOf(wiredOpened)[0].props.code
+assert.equal(hugeFailureCode, JSON.stringify(hugeFailureRequest, null, 2))
+assert.ok(hugeFailureCode.includes(hugeFailureText), 'the complete huge failed request is rendered')
+
+// A probe that yields nothing (historical row, Host restarted, route absent)
+// leaves the failure row without any request panel.
+const unavailableFetch = []
+const unavailablePlugin = loadClient(probeReact, undefined, async (url) => {
+  unavailableFetch.push(url)
+  return { ok: false, status: 404, json: async () => ({ ok: false, error: 'unavailable' }) }
+})
+const unavailableRendered = mountClient(unavailablePlugin)
+const UnavailableRow = unavailableRendered.slot.component
+const unavailableBridge = unavailableRendered.slot.options.inject('session-1')
+hookState.index = 0
+hookState.values = [false, null, null, false, false, null]
+probeReact.pendingEffects.length = 0
+UnavailableRow({ ...wiredProps, loadRequest: unavailableBridge.loadRequest })
+const cleanupUnavailable = probeReact.pendingEffects[0]()
+await new Promise((resolve) => setTimeout(resolve, 0))
+cleanupUnavailable()
+assert.equal(unavailableFetch.length, 1)
+assert.equal(hookState.values[5], 'unavailable')
+hookState.values[0] = true
+hookState.index = 0
+const unavailableTree = UnavailableRow({ ...wiredProps, loadRequest: unavailableBridge.loadRequest })
+assert.equal(failureRequestPanelOf(unavailableTree).length, 0, 'no dead request panel when the snapshot is unavailable')
+// Hidden failure rows render nothing.
+hookState.index = 0
+hookState.values = [true, null, null, false, false, failureRequest]
+assert.equal(paintFailureRow({ visibility: 'hidden' }), null)
+
+// The failure-row panel speaks the active locale too.
+hookState.index = 0
+hookState.values = [true, null, null, false, false, failureRequest]
+const zhFailureCollapsed = paintFailureRow({ t: zh })
+assert.match(failureDisclosureOf(zhFailureCollapsed)[0].props.title, /实际发送给模型的内容（本次失败请求）/)
+assert.match(failureDisclosureOf(zhFailureCollapsed)[0].props.title, /消息数: 2 · 工具数: 1/)
+assert.match(failureDisclosureOf(zhFailureCollapsed)[0].props.title, /展开请求内容/)
+failureDisclosureOf(zhFailureCollapsed)[0].props.onToggle()
+hookState.index = 0
+const zhFailureOpened = paintFailureRow({ t: zh })
+assert.match(failureDisclosureOf(zhFailureOpened)[0].props.title, /收起请求内容/)
+assert.equal(failureCodeOf(zhFailureOpened)[0].props.copyLabel, '复制')
+
+// The injected loader calls the Host's local route with the Session id and
+// turn, and fails closed to null on any non-success response.
+const bridgeFetchCalls = []
+const bridgePlugin = loadClient(renderReact, primitivesStub, async (url, init) => {
+  bridgeFetchCalls.push({ url, init })
+  return { ok: true, status: 200, json: async () => ({ ok: true, request: failureRequest }) }
+})
+const bridgeRendered = mountClient(bridgePlugin)
+const requestBridge = bridgeRendered.slot.options.inject('session-42')
+assert.equal(typeof requestBridge.loadRequest, 'function')
+const bridgedRequest = await requestBridge.loadRequest(3)
+assert.equal(JSON.stringify(bridgedRequest), JSON.stringify(failureRequest))
+assert.equal(bridgeFetchCalls.length, 1)
+const bridgeUrl = new URL(bridgeFetchCalls[0].url, 'http://localhost')
+assert.equal(bridgeUrl.pathname, '/api/local/dsh-model-request-retry/request')
+assert.equal(bridgeUrl.searchParams.get('sessionId'), 'session-42')
+assert.equal(bridgeUrl.searchParams.get('turn'), '3')
+assert.equal(bridgeFetchCalls[0].init.method, 'GET')
+assert.equal(bridgeFetchCalls[0].init.credentials, 'same-origin')
+for (const [label, response] of [
+  ['http error', { ok: false, status: 404, json: async () => ({ ok: false, error: 'unavailable' }) }],
+  ['route reports unavailable', { ok: true, status: 200, json: async () => ({ ok: false, error: 'unavailable' }) }],
+  ['missing request', { ok: true, status: 200, json: async () => ({ ok: true }) }],
+]) {
+  const failingPlugin = loadClient(renderReact, primitivesStub, async () => response)
+  const failingRendered = mountClient(failingPlugin)
+  assert.equal(await failingRendered.slot.options.inject('s').loadRequest(1), null, label)
+}
+const throwingPlugin = loadClient(renderReact, primitivesStub, async () => { throw new Error('network down') })
+const throwingRendered = mountClient(throwingPlugin)
+assert.equal(await throwingRendered.slot.options.inject('s').loadRequest(1), null, 'a rejected fetch yields null')
 
 // The bundle resolves DSH primitives through the loader and renders no native
 // hand-drawn controls or inline style objects; its only style element is the
