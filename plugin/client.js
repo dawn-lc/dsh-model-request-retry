@@ -7,7 +7,10 @@ window.__ModuleLoader__.load({
     // Their styles travel with the DSH bundles; the only plugin CSS below is the
     // compact settings layout and the error/disabled states the primitives leave
     // to their owner, expressed with DSW tokens.
-    const { Button, CodeBlock, DisclosureRow, FailureNotice, Input } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+    const {
+      Button, CodeBlock, DisclosureRow, FailureNotice,
+      IconPlusOutlineRegular, IconTrashOutlineRegular, Input,
+    } = require('@deepseek-ai/dsh-client-ui-primitives/client')
 
     /** Locale namespace and Chat node kind owned by this plugin. */
     const NS = 'model-request-retry'
@@ -41,9 +44,10 @@ window.__ModuleLoader__.load({
      * and Dismiss then sit side by side inside one notice card, with the same
      * 12px inset on the right that the primitive gives on the left. The row
      * lays out the title, rows, and labels, fixes the native Input wrapper at
-     * the original 118px with right-aligned numbers, widens the keyword text
-     * Input to 320px with left-aligned copy, and maps invalid/disabled states
-     * to DSW tokens. Every rule is scoped to dsh-mrr-* classes.
+     * the original 118px with right-aligned numbers, lays out the keyword list
+     * with one full-width Input and a shared ghost remove button per row, and
+     * maps invalid/disabled states to DSW tokens. Every rule is scoped to
+     * dsh-mrr-* classes.
      */
     const CSS = [
       '.dsh-mrr-failure{display:flex;flex-wrap:wrap;align-items:center;background:var(--dsw-alias-bg-module-platform);border-radius:var(--dsw-radius-md)}',
@@ -57,17 +61,28 @@ window.__ModuleLoader__.load({
       '.dsh-mrr-settings-fields{display:flex;flex-direction:column}',
       '.dsh-mrr-field{display:flex;flex-direction:column}',
       '.dsh-mrr-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:10px 0}',
+      '.dsh-mrr-label-stack{display:flex;flex-direction:column;gap:2px;min-width:0}',
       '.dsh-mrr-label{min-width:0;font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mrr-help{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}',
       '.dsh-mrr-input{box-sizing:border-box;flex:none;width:118px}',
       '.dsh-mrr-input input{text-align:right;font-variant-numeric:tabular-nums}',
-      '.dsh-mrr-input-keywords{box-sizing:border-box;flex:0 1 320px;width:320px;min-width:0;max-width:60%}',
-      '.dsh-mrr-input-keywords input{text-align:left}',
       '.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-invalid{border-color:var(--dsw-alias-state-error-primary)}',
       '.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-disabled{opacity:.5}',
       '.dsh-mrr-field-error{margin:0 0 4px;font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary)}',
       '.dsh-mrr-settings-note{margin:0 0 6px;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}',
       '.dsh-mrr-settings-foot{margin-top:14px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}',
       '.dsh-mrr-settings-foot[data-kind="error"]{color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-mrr-settings-section{display:flex;flex-direction:column;gap:4px;margin-top:18px;padding-top:18px;border-top:1px solid var(--dsw-alias-border-l2)}',
+      '.dsh-mrr-settings-section-title{margin:0;font-size:16px;font-weight:600;line-height:24px;letter-spacing:.01em;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mrr-settings-section-note{margin:0;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary)}',
+      '.dsh-mrr-field-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0 0}',
+      '.dsh-mrr-field-head .dsh-mrr-label{flex:1 1 auto;min-width:0}',
+      '.dsh-mrr-keyword-list{display:flex;flex-direction:column;gap:6px;padding:8px 0 0}',
+      '.dsh-mrr-keyword-row{display:flex;align-items:center;gap:8px}',
+      '.dsh-mrr-keyword-input{flex:1 1 auto;min-width:0}',
+      '.dsh-mrr-keyword-input.dsh-mrr-input-invalid{border-color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-mrr-keyword-input.dsh-mrr-input-disabled{opacity:.5}',
+      '.dsh-mrr-keyword-empty{margin:0;padding:8px 0 0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}',
       '@media (max-width:520px){.dsh-mrr-row{gap:14px}}',
       '.dsh-mrr-request{display:flex;flex-direction:column;min-width:0;margin-top:8px}',
       '.dsh-mrr-request-disclosure{min-width:0}',
@@ -111,9 +126,18 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Automatic retries',
       'settings.autoRetryInitialDelayMs': 'First delay (ms)',
       'settings.autoRetryMaxDelayMs': 'Max delay (ms)',
+      'settings.keywordSectionTitle': 'Keyword-triggered retries',
+      'settings.keywordSectionNote': 'Retry the same step immediately when a response or an error message contains a configured keyword.',
       'settings.keywordRetryMax': 'Keyword retries',
+      'settings.keywordRetryMaxHelp': '0 disables keyword retries. Each match retries immediately, up to this many times per step (0–10).',
       'settings.keywordRetryKeywords': 'Retry keywords',
-      'settings.keywordRetryKeywordsPlaceholder': 'Separate keywords with commas (case-insensitive)',
+      'settings.keywordRetryKeywordsHelp': 'One keyword per row. Matching ignores case. Up to 100 keywords, 4000 characters total.',
+      'settings.keywordRetryKeywordsEmpty': 'No keywords yet. Add a keyword to enable keyword retries.',
+      'settings.keywordPlaceholder': 'Keyword, e.g. data_inspection_failed',
+      'settings.keywordAdd': 'Add keyword',
+      'settings.keywordRemove': 'Remove keyword',
+      'settings.keywordLimitCount': 'Up to 100 keywords are supported.',
+      'settings.keywordLimitLength': 'The keyword list is limited to 4000 characters.',
       'settings.save': 'Save',
       'settings.saving': 'Saving…',
       'settings.saved': 'Saved',
@@ -167,9 +191,18 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': '自动重试次数',
       'settings.autoRetryInitialDelayMs': '首次延迟（毫秒）',
       'settings.autoRetryMaxDelayMs': '最大延迟（毫秒）',
+      'settings.keywordSectionTitle': '关键词触发的重试',
+      'settings.keywordSectionNote': '响应内容或错误消息中包含任一关键词时，立即重试同一步骤。',
       'settings.keywordRetryMax': '关键词重试次数',
+      'settings.keywordRetryMaxHelp': '0 关闭关键词重试。命中后立即重试，单步最多重试此次数（0–10）。',
       'settings.keywordRetryKeywords': '关键词列表',
-      'settings.keywordRetryKeywordsPlaceholder': '多个关键词用逗号分隔（不区分大小写）',
+      'settings.keywordRetryKeywordsHelp': '每行一个关键词，不区分大小写。最多 100 个关键词，合计 4000 个字符以内。',
+      'settings.keywordRetryKeywordsEmpty': '还没有关键词。添加一个关键词即可启用关键词重试。',
+      'settings.keywordPlaceholder': '关键词，例如 data_inspection_failed',
+      'settings.keywordAdd': '添加关键词',
+      'settings.keywordRemove': '删除关键词',
+      'settings.keywordLimitCount': '最多支持 100 个关键词。',
+      'settings.keywordLimitLength': '关键词列表最多 4000 个字符。',
       'settings.save': '保存',
       'settings.saving': '保存中…',
       'settings.saved': '已保存',
@@ -223,9 +256,18 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': '自動再試行回数',
       'settings.autoRetryInitialDelayMs': '初回遅延（ミリ秒）',
       'settings.autoRetryMaxDelayMs': '最大遅延（ミリ秒）',
+      'settings.keywordSectionTitle': 'キーワードによる再試行',
+      'settings.keywordSectionNote': '応答またはエラーメッセージに設定したキーワードが含まれると、同じステップを直ちに再試行します。',
       'settings.keywordRetryMax': 'キーワード再試行回数',
+      'settings.keywordRetryMaxHelp': '0 でキーワード再試行を無効にします。一致すると直ちに再試行し、1 ステップあたりこの回数まで実行します（0–10）。',
       'settings.keywordRetryKeywords': '再試行キーワード',
-      'settings.keywordRetryKeywordsPlaceholder': 'キーワードはカンマ区切り（大文字・小文字を区別しません）',
+      'settings.keywordRetryKeywordsHelp': '1 行に 1 キーワード。大文字・小文字は区別しません。最大 100 キーワード、合計 4000 文字まで。',
+      'settings.keywordRetryKeywordsEmpty': 'キーワードはまだありません。キーワードを追加すると再試行が有効になります。',
+      'settings.keywordPlaceholder': 'キーワード（例: data_inspection_failed）',
+      'settings.keywordAdd': 'キーワードを追加',
+      'settings.keywordRemove': 'キーワードを削除',
+      'settings.keywordLimitCount': 'キーワードは最大 100 個までです。',
+      'settings.keywordLimitLength': 'キーワード一覧は合計 4000 文字までです。',
       'settings.save': '保存',
       'settings.saving': '保存中…',
       'settings.saved': '保存しました',
@@ -279,9 +321,18 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Reintentos automáticos',
       'settings.autoRetryInitialDelayMs': 'Primer retardo (ms)',
       'settings.autoRetryMaxDelayMs': 'Retardo máximo (ms)',
+      'settings.keywordSectionTitle': 'Reintentos activados por palabra clave',
+      'settings.keywordSectionNote': 'Reintenta el mismo paso de inmediato cuando una respuesta o un mensaje de error contenga alguna palabra clave configurada.',
       'settings.keywordRetryMax': 'Reintentos por palabra clave',
+      'settings.keywordRetryMaxHelp': '0 desactiva los reintentos por palabra clave. Cada coincidencia reintenta de inmediato, hasta este número de veces por paso (0–10).',
       'settings.keywordRetryKeywords': 'Palabras clave para reintentar',
-      'settings.keywordRetryKeywordsPlaceholder': 'Separe las palabras clave con comas (sin distinguir mayúsculas)',
+      'settings.keywordRetryKeywordsHelp': 'Una palabra clave por fila. La coincidencia no distingue mayúsculas. Hasta 100 palabras clave y 4000 caracteres en total.',
+      'settings.keywordRetryKeywordsEmpty': 'Aún no hay palabras clave. Añade una para activar los reintentos por palabra clave.',
+      'settings.keywordPlaceholder': 'Palabra clave, p. ej. data_inspection_failed',
+      'settings.keywordAdd': 'Añadir palabra clave',
+      'settings.keywordRemove': 'Eliminar palabra clave',
+      'settings.keywordLimitCount': 'Se admiten hasta 100 palabras clave.',
+      'settings.keywordLimitLength': 'La lista de palabras clave está limitada a 4000 caracteres.',
       'settings.save': 'Guardar',
       'settings.saving': 'Guardando…',
       'settings.saved': 'Guardado',
@@ -335,9 +386,18 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Tentatives automatiques',
       'settings.autoRetryInitialDelayMs': 'Premier délai (ms)',
       'settings.autoRetryMaxDelayMs': 'Délai maximal (ms)',
+      'settings.keywordSectionTitle': 'Nouvelles tentatives déclenchées par mot-clé',
+      'settings.keywordSectionNote': 'Relance immédiatement la même étape lorsqu’une réponse ou un message d’erreur contient un mot-clé configuré.',
       'settings.keywordRetryMax': 'Tentatives par mot-clé',
+      'settings.keywordRetryMaxHelp': '0 désactive les tentatives par mot-clé. Chaque correspondance déclenche une nouvelle tentative immédiate, jusqu’à ce nombre par étape (0–10).',
       'settings.keywordRetryKeywords': 'Mots-clés de nouvelle tentative',
-      'settings.keywordRetryKeywordsPlaceholder': 'Séparez les mots-clés par des virgules (insensible à la casse)',
+      'settings.keywordRetryKeywordsHelp': 'Un mot-clé par ligne. La casse n’est pas prise en compte. Jusqu’à 100 mots-clés, 4000 caractères au total.',
+      'settings.keywordRetryKeywordsEmpty': 'Aucun mot-clé pour le moment. Ajoutez-en un pour activer les tentatives par mot-clé.',
+      'settings.keywordPlaceholder': 'Mot-clé, p. ex. data_inspection_failed',
+      'settings.keywordAdd': 'Ajouter un mot-clé',
+      'settings.keywordRemove': 'Supprimer le mot-clé',
+      'settings.keywordLimitCount': 'Jusqu’à 100 mots-clés sont pris en charge.',
+      'settings.keywordLimitLength': 'La liste de mots-clés est limitée à 4000 caractères.',
       'settings.save': 'Enregistrer',
       'settings.saving': 'Enregistrement…',
       'settings.saved': 'Enregistré',
@@ -391,9 +451,18 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Automatische Wiederholungen',
       'settings.autoRetryInitialDelayMs': 'Erste Verzögerung (ms)',
       'settings.autoRetryMaxDelayMs': 'Maximale Verzögerung (ms)',
+      'settings.keywordSectionTitle': 'Durch Schlüsselwort ausgelöste Wiederholungen',
+      'settings.keywordSectionNote': 'Wiederholt denselben Schritt sofort, wenn eine Antwort oder Fehlermeldung ein konfiguriertes Schlüsselwort enthält.',
       'settings.keywordRetryMax': 'Wiederholungen bei Schlüsselwort',
+      'settings.keywordRetryMaxHelp': '0 deaktiviert Schlüsselwort-Wiederholungen. Bei jeder Übereinstimmung wird sofort wiederholt, bis zu dieser Anzahl pro Schritt (0–10).',
       'settings.keywordRetryKeywords': 'Schlüsselwörter für Wiederholung',
-      'settings.keywordRetryKeywordsPlaceholder': 'Schlüsselwörter durch Kommas trennen (Groß-/Kleinschreibung egal)',
+      'settings.keywordRetryKeywordsHelp': 'Ein Schlüsselwort pro Zeile. Groß-/Kleinschreibung wird ignoriert. Bis zu 100 Schlüsselwörter, insgesamt 4000 Zeichen.',
+      'settings.keywordRetryKeywordsEmpty': 'Noch keine Schlüsselwörter. Fügen Sie eines hinzu, um Schlüsselwort-Wiederholungen zu aktivieren.',
+      'settings.keywordPlaceholder': 'Schlüsselwort, z. B. data_inspection_failed',
+      'settings.keywordAdd': 'Schlüsselwort hinzufügen',
+      'settings.keywordRemove': 'Schlüsselwort entfernen',
+      'settings.keywordLimitCount': 'Es werden bis zu 100 Schlüsselwörter unterstützt.',
+      'settings.keywordLimitLength': 'Die Schlüsselwortliste ist auf 4000 Zeichen begrenzt.',
       'settings.save': 'Speichern',
       'settings.saving': 'Speichern…',
       'settings.saved': 'Gespeichert',
@@ -447,9 +516,18 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Автоматические повторы',
       'settings.autoRetryInitialDelayMs': 'Первая задержка (мс)',
       'settings.autoRetryMaxDelayMs': 'Максимальная задержка (мс)',
+      'settings.keywordSectionTitle': 'Повторы, вызванные ключевым словом',
+      'settings.keywordSectionNote': 'Немедленно повторяет тот же шаг, если ответ или сообщение об ошибке содержит заданное ключевое слово.',
       'settings.keywordRetryMax': 'Повторы по ключевому слову',
+      'settings.keywordRetryMaxHelp': '0 отключает повторы по ключевому слову. При совпадении запрос повторяется сразу, не более указанного числа раз на шаг (0–10).',
       'settings.keywordRetryKeywords': 'Ключевые слова для повтора',
-      'settings.keywordRetryKeywordsPlaceholder': 'Ключевые слова через запятую (без учёта регистра)',
+      'settings.keywordRetryKeywordsHelp': 'По одному ключевому слову в строке. Регистр не учитывается. До 100 ключевых слов, всего до 4000 символов.',
+      'settings.keywordRetryKeywordsEmpty': 'Ключевых слов пока нет. Добавьте слово, чтобы включить повторы по ключевым словам.',
+      'settings.keywordPlaceholder': 'Ключевое слово, например data_inspection_failed',
+      'settings.keywordAdd': 'Добавить ключевое слово',
+      'settings.keywordRemove': 'Удалить ключевое слово',
+      'settings.keywordLimitCount': 'Поддерживается до 100 ключевых слов.',
+      'settings.keywordLimitLength': 'Длина списка ключевых слов ограничена 4000 символами.',
       'settings.save': 'Сохранить',
       'settings.saving': 'Сохранение…',
       'settings.saved': 'Сохранено',
@@ -503,9 +581,18 @@ window.__ModuleLoader__.load({
       'settings.autoRetryMax': 'Novas tentativas automáticas',
       'settings.autoRetryInitialDelayMs': 'Primeiro atraso (ms)',
       'settings.autoRetryMaxDelayMs': 'Atraso máximo (ms)',
+      'settings.keywordSectionTitle': 'Tentativas acionadas por palavra-chave',
+      'settings.keywordSectionNote': 'Tenta novamente a mesma etapa imediatamente quando uma resposta ou mensagem de erro contém uma palavra-chave configurada.',
       'settings.keywordRetryMax': 'Tentativas por palavra-chave',
+      'settings.keywordRetryMaxHelp': '0 desativa as tentativas por palavra-chave. Cada correspondência tenta novamente imediatamente, até este número de vezes por etapa (0–10).',
       'settings.keywordRetryKeywords': 'Palavras-chave para nova tentativa',
-      'settings.keywordRetryKeywordsPlaceholder': 'Separe as palavras-chave por vírgulas (sem diferenciar maiúsculas)',
+      'settings.keywordRetryKeywordsHelp': 'Uma palavra-chave por linha. A correspondência ignora maiúsculas e minúsculas. Até 100 palavras-chave e 4000 caracteres no total.',
+      'settings.keywordRetryKeywordsEmpty': 'Nenhuma palavra-chave ainda. Adicione uma para ativar as tentativas por palavra-chave.',
+      'settings.keywordPlaceholder': 'Palavra-chave, p. ex. data_inspection_failed',
+      'settings.keywordAdd': 'Adicionar palavra-chave',
+      'settings.keywordRemove': 'Remover palavra-chave',
+      'settings.keywordLimitCount': 'Até 100 palavras-chave são suportadas.',
+      'settings.keywordLimitLength': 'A lista de palavras-chave é limitada a 4000 caracteres.',
       'settings.save': 'Salvar',
       'settings.saving': 'Salvando…',
       'settings.saved': 'Salvo',
@@ -1312,8 +1399,8 @@ window.__ModuleLoader__.load({
       { key: 'autoRetryMax', min: 0, max: 10, step: 1 },
       { key: 'autoRetryInitialDelayMs', min: 0, max: 600_000, step: 100 },
       { key: 'autoRetryMaxDelayMs', min: 0, max: 600_000, step: 100 },
-      { key: 'keywordRetryMax', min: 0, max: 10, step: 1 },
     ]
+    const KEYWORD_RETRY_MAX_FIELD = { key: 'keywordRetryMax', min: 0, max: 10, step: 1 }
     const SETTINGS_DEFAULTS = {
       timeoutMs: 0,
       autoRetryMax: 3,
@@ -1323,17 +1410,69 @@ window.__ModuleLoader__.load({
       keywordRetryKeywords: '',
     }
     const KEYWORD_FIELD = 'keywordRetryKeywords'
+    const KEYWORD_RETRY_MAX_HELP_ID = 'dsh-mrr-setting-keywordRetryMax-help'
+    const KEYWORD_LIST_LABEL_ID = 'dsh-mrr-setting-keywordRetryKeywords-label'
+    const KEYWORD_LIST_HELP_ID = 'dsh-mrr-setting-keywordRetryKeywords-help'
+    const KEYWORD_LIST_ERROR_ID = 'dsh-mrr-setting-keywordRetryKeywords-error'
+    /** Host bounds shared with the keyword list parser (keep in sync with src/protocol.js). */
+    const MAX_KEYWORD_COUNT = 100
+    const MAX_KEYWORD_TEXT_LENGTH = 4000
+    /** Host keyword separators; accepted in legacy values and pasted rows. */
+    const KEYWORD_SEPARATOR = /[\n\r,，、;；]+/
+
+    /**
+     * Split rows into the canonical keyword list the Host will use. Each row
+     * may itself carry a pasted comma/semicolon/newline-separated list, so the
+     * editor matches the Host parser and never saves a value the Host would
+     * reinterpret differently. Case-only duplicates collapse onto the first
+     * spelling, mirroring parseKeywordList.
+     */
+    function normalizeKeywordRows(rows) {
+      const seen = new Set()
+      const keywords = []
+      for (const row of Array.isArray(rows) ? rows : []) {
+        if (typeof row !== 'string') continue
+        for (const part of row.split(KEYWORD_SEPARATOR)) {
+          const keyword = part.trim()
+          if (keyword === '') continue
+          const folded = keyword.toLowerCase()
+          if (seen.has(folded)) continue
+          seen.add(folded)
+          keywords.push(keyword)
+        }
+      }
+      return keywords
+    }
+
+    /** Parse a stored keyword string (including legacy comma values) into rows. */
+    function parseKeywordRows(raw) {
+      return normalizeKeywordRows([typeof raw === 'string' ? raw : ''])
+    }
+
+    /**
+     * Validate the Host's list bounds before writing. Without this check the
+     * Host would silently keep only the first 100 rows or 4000 characters and
+     * the editor would appear to lose the user's entries after saving.
+     */
+    function keywordListLimit(rows) {
+      const keywords = normalizeKeywordRows(rows)
+      if (keywords.length > MAX_KEYWORD_COUNT) return { keywords, error: 'count' }
+      if (keywords.join('\n').length > MAX_KEYWORD_TEXT_LENGTH) return { keywords, error: 'length' }
+      return { keywords, error: null }
+    }
 
     /**
      * Bundle configuration card, following the same live-config pattern as
      * dsh-context: a volatile Config schema on the Host, a ConfigForm obtained
      * from configForms, and a root-scoped plugins.bundle.config contribution.
      *
-     * The five numeric controls and the keyword text control are DSH's shared
-     * Input primitive. Each row is the compact label/input layout: numbers are
-     * right-aligned in 118px, keywords are left-aligned in up to 320px, while
-     * the native wrapper keeps DSH's own height, radius, border, background,
-     * and focus ring.
+     * The numeric controls and every keyword row are DSH's shared Input
+     * primitive. Numeric rows keep the compact label-left / right-aligned
+     * 118px layout. The keyword section follows the rule-list pattern used by
+     * sibling plugins: a titled group, a help line, one row per keyword with a
+     * full-width Input and a shared ghost remove button, and an Add keyword
+     * button in the field head. The native wrapper keeps DSH's own height,
+     * radius, border, background, and focus ring.
      * @param props - configForms form and the localized translator.
      */
     function ConfigPanel({ configForm, t }) {
@@ -1344,6 +1483,7 @@ window.__ModuleLoader__.load({
       const [invalid, setInvalid] = React.useState(null)
       const [busyField, setBusyField] = React.useState(null)
       const [notice, setNotice] = React.useState(null)
+      const [keywordError, setKeywordError] = React.useState(null)
 
       const style = scopedStyle('style')
       const header = h('div', { key: 'head', className: 'dsh-mrr-settings-group' }, [
@@ -1368,10 +1508,15 @@ window.__ModuleLoader__.load({
         const value = snapshot.value[KEYWORD_FIELD] ?? SETTINGS_DEFAULTS[KEYWORD_FIELD]
         return typeof value === 'string' ? value : String(value)
       }
+      const currentKeywordRows = () => parseKeywordRows(currentKeywords())
+      const keywordRows = () => {
+        const draft = drafts[KEYWORD_FIELD]
+        return Array.isArray(draft) ? draft : currentKeywordRows()
+      }
       const textOf = key => {
         const draft = drafts[key]
         if (typeof draft === 'string') return draft
-        return key === KEYWORD_FIELD ? currentKeywords() : String(currentNumber(key))
+        return String(currentNumber(key))
       }
       const clearDraft = key => {
         setDrafts(previous => {
@@ -1387,9 +1532,10 @@ window.__ModuleLoader__.load({
         if (notice !== null) setNotice(null)
       }
       // Each field saves itself on blur or Enter: numeric values must be
-      // integers within bounds, while keywords accept any text (trimmed; empty
-      // disables keyword retries). A rejected numeric draft stays visible with
-      // its inline error and the last accepted value remains in effect.
+      // integers within bounds, while the keyword list is normalized to the
+      // Host parser's separators, deduplicated, and bounded. A rejected draft
+      // stays visible with inline feedback and the last accepted value remains
+      // in effect.
       const save = async (key, value) => {
         setBusyField(key)
         setNotice(null)
@@ -1424,17 +1570,68 @@ window.__ModuleLoader__.load({
         }
         await save(field.key, value)
       }
-      const commitKeywords = async () => {
+      const commitKeywords = async (rowsOverride) => {
         if (busy || !writable) return
-        const draft = drafts[KEYWORD_FIELD]
-        if (typeof draft !== 'string') return
-        const value = draft.trim()
-        setInvalid(null)
-        if (value === currentKeywords().trim()) {
+        const rows = Array.isArray(rowsOverride) ? rowsOverride : keywordRows()
+        const { keywords, error } = keywordListLimit(rows)
+        if (error !== null) {
+          setKeywordError(error)
+          return
+        }
+        setKeywordError(null)
+        const value = keywords.join('\n')
+        if (value === currentKeywordRows().join('\n')) {
           clearDraft(KEYWORD_FIELD)
           return
         }
         await save(KEYWORD_FIELD, value)
+      }
+      const editKeyword = (index, value) => {
+        if (busy || !writable) return
+        setDrafts(previous => {
+          const base = Array.isArray(previous[KEYWORD_FIELD]) ? previous[KEYWORD_FIELD] : currentKeywordRows()
+          return { ...previous, [KEYWORD_FIELD]: base.map((row, position) => position === index ? value : row) }
+        })
+        if (keywordError !== null) setKeywordError(null)
+        if (notice !== null) setNotice(null)
+      }
+      const addKeyword = () => {
+        if (busy || !writable) return
+        setDrafts(previous => {
+          const base = Array.isArray(previous[KEYWORD_FIELD]) ? previous[KEYWORD_FIELD] : currentKeywordRows()
+          return { ...previous, [KEYWORD_FIELD]: [...base, ''] }
+        })
+        if (keywordError !== null) setKeywordError(null)
+        if (notice !== null) setNotice(null)
+      }
+      const removeKeyword = index => {
+        if (busy || !writable) return
+        const next = keywordRows().filter((_, position) => position !== index)
+        setDrafts(previous => ({ ...previous, [KEYWORD_FIELD]: next }))
+        if (keywordError !== null) setKeywordError(null)
+        if (notice !== null) setNotice(null)
+        // A remove is a discrete change; persist it even if focus leaves the
+        // list through an element that never fires a useful blur event.
+        void commitKeywords(next)
+      }
+      const onKeywordFieldBlur = event => {
+        const related = event?.relatedTarget
+        if (related !== null && related !== undefined
+          && typeof event?.currentTarget?.contains === 'function'
+          && event.currentTarget.contains(related)) return
+        void commitKeywords()
+      }
+      const onKeywordFieldKeyDown = event => {
+        if (busy || !writable) return
+        if (event?.target?.tagName === 'BUTTON') return
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          void commitKeywords()
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          clearDraft(KEYWORD_FIELD)
+          if (keywordError !== null) setKeywordError(null)
+        }
       }
       const onInputKeyDown = (key, event) => {
         if (busy || !writable) return
@@ -1447,6 +1644,155 @@ window.__ModuleLoader__.load({
           if (invalid === key) setInvalid(null)
         }
       }
+      const numericField = (field, helpId, helpKey) => {
+        const errorId = 'dsh-mrr-setting-' + field.key + '-error'
+        const describedBy = [helpId, invalid === field.key ? errorId : null].filter(Boolean).join(' ') || undefined
+        const label = h('label', {
+          key: 'label',
+          id: 'dsh-mrr-setting-' + field.key + '-label',
+          className: 'dsh-mrr-label',
+          htmlFor: 'dsh-mrr-setting-' + field.key,
+          children: t('settings.' + field.key),
+        })
+        return h('div', {
+          key: field.key,
+          className: 'dsh-mrr-field',
+        }, [
+          h('div', { key: 'row', className: 'dsh-mrr-row' }, [
+            helpId === undefined
+              ? label
+              : h('div', { key: 'stack', className: 'dsh-mrr-label-stack' }, [
+                label,
+                h('p', { key: 'help', id: helpId, className: 'dsh-mrr-help', children: t(helpKey) }),
+              ]),
+            h(Input, {
+              key: 'input',
+              id: 'dsh-mrr-setting-' + field.key,
+              className: 'dsh-mrr-input'
+                + (invalid === field.key ? ' dsh-mrr-input-invalid' : '')
+                + (disabled ? ' dsh-mrr-input-disabled' : ''),
+              type: 'text',
+              inputMode: 'numeric',
+              autoComplete: 'off',
+              spellCheck: false,
+              min: field.min,
+              max: field.max,
+              step: field.step,
+              'data-model-request-retry-setting': field.key,
+              'aria-describedby': describedBy,
+              'aria-invalid': invalid === field.key || undefined,
+              disabled,
+              value: textOf(field.key),
+              onFocus: () => { if (invalid === field.key) setInvalid(null) },
+              onChange: (event) => change(field.key, event.target.value),
+              onBlur: () => { void commit(field) },
+              onKeyDown: (event) => onInputKeyDown(field.key, event),
+            }),
+          ]),
+          invalid === field.key
+            ? h('p', {
+              key: 'error',
+              id: errorId,
+              className: 'dsh-mrr-field-error',
+              role: 'alert',
+              children: t('settings.invalid'),
+            })
+            : null,
+        ])
+      }
+      const rows = keywordRows()
+      const keywordListField = h('div', {
+        key: KEYWORD_FIELD,
+        className: 'dsh-mrr-field',
+        'data-model-request-retry-field': KEYWORD_FIELD,
+        onBlur: onKeywordFieldBlur,
+        onKeyDown: onKeywordFieldKeyDown,
+      }, [
+        h('div', { key: 'head', className: 'dsh-mrr-field-head' }, [
+          h('span', {
+            key: 'label',
+            id: KEYWORD_LIST_LABEL_ID,
+            className: 'dsh-mrr-label',
+            children: t('settings.keywordRetryKeywords'),
+          }),
+          h(Button, {
+            key: 'add',
+            variant: 'ghost',
+            size: 'sm',
+            icon: h(IconPlusOutlineRegular),
+            'data-model-request-retry-keyword-add': '1',
+            'aria-describedby': KEYWORD_LIST_HELP_ID,
+            disabled,
+            onClick: addKeyword,
+          }, t('settings.keywordAdd')),
+        ]),
+        h('p', {
+          key: 'help',
+          id: KEYWORD_LIST_HELP_ID,
+          className: 'dsh-mrr-help',
+          children: t('settings.keywordRetryKeywordsHelp'),
+        }),
+        rows.length === 0
+          ? h('p', {
+            key: 'empty',
+            className: 'dsh-mrr-keyword-empty',
+            'data-model-request-retry-keyword-empty': '1',
+            children: t('settings.keywordRetryKeywordsEmpty'),
+          })
+          : h('div', {
+            key: 'list',
+            className: 'dsh-mrr-keyword-list',
+            role: 'list',
+            'aria-labelledby': KEYWORD_LIST_LABEL_ID,
+            'data-model-request-retry-keyword-list': '1',
+          }, rows.map((keyword, index) => h('div', {
+            key: index,
+            className: 'dsh-mrr-keyword-row',
+            role: 'listitem',
+            'data-model-request-retry-keyword-row': index,
+          }, [
+            h(Input, {
+              key: 'input',
+              id: 'dsh-mrr-setting-' + KEYWORD_FIELD + '-' + index,
+              className: 'dsh-mrr-keyword-input'
+                + (keywordError !== null ? ' dsh-mrr-input-invalid' : '')
+                + (disabled ? ' dsh-mrr-input-disabled' : ''),
+              value: keyword,
+              disabled,
+              spellCheck: false,
+              autoComplete: 'off',
+              'aria-label': t('settings.keywordRetryKeywords') + ' ' + (index + 1),
+              'aria-describedby': keywordError !== null
+                ? KEYWORD_LIST_HELP_ID + ' ' + KEYWORD_LIST_ERROR_ID
+                : KEYWORD_LIST_HELP_ID,
+              'aria-invalid': keywordError !== null || undefined,
+              placeholder: t('settings.keywordPlaceholder'),
+              'data-model-request-retry-setting': KEYWORD_FIELD,
+              'data-model-request-retry-keyword': index,
+              onChange: (event) => editKeyword(index, event.target.value),
+            }),
+            h(Button, {
+              key: 'remove',
+              variant: 'ghost',
+              size: 'sm',
+              icon: h(IconTrashOutlineRegular),
+              'aria-label': t('settings.keywordRemove') + ' ' + (index + 1),
+              title: t('settings.keywordRemove'),
+              'data-model-request-retry-keyword-remove': index,
+              disabled,
+              onClick: () => removeKeyword(index),
+            }),
+          ]))),
+        keywordError !== null
+          ? h('p', {
+            key: 'error',
+            id: KEYWORD_LIST_ERROR_ID,
+            className: 'dsh-mrr-field-error',
+            role: 'alert',
+            children: t(keywordError === 'length' ? 'settings.keywordLimitLength' : 'settings.keywordLimitCount'),
+          })
+          : null,
+      ])
 
       return h(React.Fragment, null, [
         style,
@@ -1454,81 +1800,26 @@ window.__ModuleLoader__.load({
           header,
           writable ? null : h('p', { key: 'readonly', className: 'dsh-mrr-settings-note', role: 'status', children: t('settings.readOnly') }),
           h('div', { key: 'fields', className: 'dsh-mrr-settings-fields' }, [
-            ...SETTINGS_FIELDS.map((field) => h('div', {
-              key: field.key,
-              className: 'dsh-mrr-field',
-            }, [
-              h('div', { key: 'row', className: 'dsh-mrr-row' }, [
-                h('label', {
-                  key: 'label',
-                  id: 'dsh-mrr-setting-' + field.key + '-label',
-                  className: 'dsh-mrr-label',
-                  htmlFor: 'dsh-mrr-setting-' + field.key,
-                  children: t('settings.' + field.key),
-                }),
-                h(Input, {
-                  key: 'input',
-                  id: 'dsh-mrr-setting-' + field.key,
-                  className: 'dsh-mrr-input'
-                    + (invalid === field.key ? ' dsh-mrr-input-invalid' : '')
-                    + (disabled ? ' dsh-mrr-input-disabled' : ''),
-                  type: 'text',
-                  inputMode: 'numeric',
-                  autoComplete: 'off',
-                  spellCheck: false,
-                  min: field.min,
-                  max: field.max,
-                  step: field.step,
-                  'data-model-request-retry-setting': field.key,
-                  'aria-describedby': invalid === field.key ? 'dsh-mrr-setting-' + field.key + '-error' : undefined,
-                  'aria-invalid': invalid === field.key || undefined,
-                  disabled,
-                  value: textOf(field.key),
-                  onFocus: () => { if (invalid === field.key) setInvalid(null) },
-                  onChange: (event) => change(field.key, event.target.value),
-                  onBlur: () => { void commit(field) },
-                  onKeyDown: (event) => onInputKeyDown(field.key, event),
-                }),
-              ]),
-              invalid === field.key
-                ? h('p', {
-                  key: 'error',
-                  id: 'dsh-mrr-setting-' + field.key + '-error',
-                  className: 'dsh-mrr-field-error',
-                  role: 'alert',
-                  children: t('settings.invalid'),
-                })
-                : null,
-            ])),
+            ...SETTINGS_FIELDS.map((field) => numericField(field)),
             h('div', {
-              key: KEYWORD_FIELD,
-              className: 'dsh-mrr-field',
+              key: 'keywordSection',
+              className: 'dsh-mrr-settings-section',
+              role: 'group',
+              'aria-labelledby': 'dsh-mrr-setting-keyword-section-title',
             }, [
-              h('div', { key: 'row', className: 'dsh-mrr-row' }, [
-                h('label', {
-                  key: 'label',
-                  id: 'dsh-mrr-setting-' + KEYWORD_FIELD + '-label',
-                  className: 'dsh-mrr-label',
-                  htmlFor: 'dsh-mrr-setting-' + KEYWORD_FIELD,
-                  children: t('settings.' + KEYWORD_FIELD),
-                }),
-                h(Input, {
-                  key: 'input',
-                  id: 'dsh-mrr-setting-' + KEYWORD_FIELD,
-                  className: 'dsh-mrr-input dsh-mrr-input-keywords'
-                    + (disabled ? ' dsh-mrr-input-disabled' : ''),
-                  type: 'text',
-                  autoComplete: 'off',
-                  spellCheck: false,
-                  placeholder: t('settings.keywordRetryKeywordsPlaceholder'),
-                  'data-model-request-retry-setting': KEYWORD_FIELD,
-                  disabled,
-                  value: textOf(KEYWORD_FIELD),
-                  onChange: (event) => change(KEYWORD_FIELD, event.target.value),
-                  onBlur: () => { void commitKeywords() },
-                  onKeyDown: (event) => onInputKeyDown(KEYWORD_FIELD, event),
-                }),
-              ]),
+              h('h4', {
+                key: 'title',
+                id: 'dsh-mrr-setting-keyword-section-title',
+                className: 'dsh-mrr-settings-section-title',
+                children: t('settings.keywordSectionTitle'),
+              }),
+              h('p', {
+                key: 'note',
+                className: 'dsh-mrr-settings-section-note',
+                children: t('settings.keywordSectionNote'),
+              }),
+              numericField(KEYWORD_RETRY_MAX_FIELD, KEYWORD_RETRY_MAX_HELP_ID, 'settings.keywordRetryMaxHelp'),
+              keywordListField,
             ]),
           ]),
           h('div', {

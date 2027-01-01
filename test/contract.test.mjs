@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { loadClient, mountClient } from './support/client-harness.mjs'
 import { Config } from '../plugin/src/config.js'
+import { MAX_KEYWORD_COUNT, MAX_KEYWORD_TEXT_LENGTH } from '../plugin/src/protocol.js'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pluginDir = path.join(repoRoot, 'plugin')
@@ -12,7 +13,7 @@ const pluginDir = path.join(repoRoot, 'plugin')
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-model-request-retry')
-assert.equal(manifest.version, '3.2.0')
+assert.equal(manifest.version, '3.3.0')
 assert.equal(manifest.engines?.dsh, '^0.4.0-rc.1')
 assert.equal(manifest.private, undefined)
 assert.equal(manifest.license, 'SEE LICENSE IN LICENSE')
@@ -60,7 +61,7 @@ assert.ok(manifest.files.includes('LICENSE'))
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
-assert.equal(rootManifest.version, '3.2.0')
+assert.equal(rootManifest.version, '3.3.0')
 assert.equal(rootManifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
@@ -151,6 +152,10 @@ assert.notEqual(definition.kind, 'turn-error')
 const clientSource = fs.readFileSync(path.join(pluginDir, 'client.js'), 'utf8')
 const hostSource = fs.readFileSync(path.join(pluginDir, 'index.js'), 'utf8')
 const protocolSource = fs.readFileSync(path.join(pluginDir, 'src', 'protocol.js'), 'utf8')
+assert.equal(MAX_KEYWORD_COUNT, 100)
+assert.equal(MAX_KEYWORD_TEXT_LENGTH, 4000)
+assert.ok(clientSource.includes('const MAX_KEYWORD_COUNT = ' + MAX_KEYWORD_COUNT), 'the editor uses the Host keyword-count bound')
+assert.ok(clientSource.includes('const MAX_KEYWORD_TEXT_LENGTH = ' + MAX_KEYWORD_TEXT_LENGTH), 'the editor uses the Host keyword-length bound')
 const noWaiting = protocolSource.match(/export const NO_WAITING_TEXT = '([^']+)'/)?.[1]
 assert.equal(noWaiting, 'No failed model request is waiting for retry.')
 assert.ok(clientSource.includes(noWaiting), 'Client maps the Host text')
@@ -169,6 +174,9 @@ assert.ok(primitiveImport, 'client destructures the shared primitives')
 const importedPrimitives = primitiveImport[1].split(',').map(name => name.trim()).filter(Boolean)
 for (const name of ['Button', 'FailureNotice', 'Input']) {
   assert.ok(importedPrimitives.includes(name), 'client imports the ' + name + ' primitive')
+}
+for (const name of ['IconPlusOutlineRegular', 'IconTrashOutlineRegular']) {
+  assert.ok(importedPrimitives.includes(name), 'the keyword list uses DSH\'s ' + name + ' icon primitive')
 }
 for (const name of ['CodeBlock', 'DisclosureRow']) {
   assert.ok(importedPrimitives.includes(name), 'the keyword request row uses DSH\'s ' + name + ' primitive')
@@ -229,9 +237,12 @@ assert.ok(cssRules.every(rule => rule.media === null || /^@media \(max-width:\d+
 const ALLOWED_CLASSES = new Set([
   'dsh-mrr-failure', 'dsh-mrr-failure-notice', 'dsh-mrr-failure-dismiss', 'dsh-mrr-failure-status',
   'dsh-mrr-settings', 'dsh-mrr-settings-group', 'dsh-mrr-settings-title', 'dsh-mrr-settings-intro',
-  'dsh-mrr-settings-fields', 'dsh-mrr-field', 'dsh-mrr-row', 'dsh-mrr-label',
-  'dsh-mrr-input', 'dsh-mrr-input-keywords', 'dsh-mrr-input-invalid', 'dsh-mrr-input-disabled',
+  'dsh-mrr-settings-fields', 'dsh-mrr-field', 'dsh-mrr-row', 'dsh-mrr-label-stack', 'dsh-mrr-label', 'dsh-mrr-help',
+  'dsh-mrr-input', 'dsh-mrr-input-invalid', 'dsh-mrr-input-disabled',
   'dsh-mrr-field-error', 'dsh-mrr-settings-note', 'dsh-mrr-settings-foot',
+  'dsh-mrr-settings-section', 'dsh-mrr-settings-section-title', 'dsh-mrr-settings-section-note',
+  'dsh-mrr-field-head', 'dsh-mrr-keyword-list', 'dsh-mrr-keyword-row', 'dsh-mrr-keyword-input',
+  'dsh-mrr-keyword-empty',
   'dsh-mrr-request', 'dsh-mrr-request-disclosure', 'dsh-mrr-request-icon', 'dsh-mrr-request-code',
   'dsh-mrr-output', 'dsh-mrr-output-disclosure', 'dsh-mrr-output-icon', 'dsh-mrr-output-code',
 ])
@@ -243,6 +254,7 @@ const ALLOWED_PROPERTIES = new Set([
   'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
   'color', 'font-size', 'font-weight', 'line-height', 'letter-spacing',
   'text-align', 'font-variant-numeric', 'opacity', 'border-color',
+  'border-top',
   'background', 'border-radius',
 ])
 const HARDCODED_COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|color|color-mix)\(|\b(?:white|black|red|green|blue|gray|grey|yellow|orange|purple|pink|transparent|currentColor)\b/i
@@ -273,7 +285,7 @@ for (const rule of cssRules) {
     if (elementPart !== '') {
       assert.equal(elementPart, 'input', 'the only element selector is the native input: ' + selector)
       assert.ok(
-        selector === '.dsh-mrr-input input' || selector === '.dsh-mrr-input-keywords input',
+        selector === '.dsh-mrr-input input',
         'the native input may only receive text alignment: ' + selector,
       )
     }
@@ -318,16 +330,32 @@ assert.equal(inputWrapper.get('flex'), 'none')
 assert.equal(inputWrapper.get('width'), '118px')
 assert.deepEqual([...declarationsOf('.dsh-mrr-input input').keys()].sort(), ['font-variant-numeric', 'text-align'])
 assert.equal(declarationsOf('.dsh-mrr-input input').get('text-align'), 'right')
-// The keyword text control shares the native Input skin, widens to 320px
-// (shrinking on narrow cards), and is left-aligned unlike numeric fields.
-const keywordInput = declarationsOf('.dsh-mrr-input-keywords')
-assert.deepEqual([...keywordInput.keys()].sort(), ['box-sizing', 'flex', 'max-width', 'min-width', 'width'])
-assert.equal(keywordInput.get('flex'), '0 1 320px')
-assert.equal(keywordInput.get('width'), '320px')
-assert.equal(keywordInput.get('max-width'), '60%')
-assert.equal(keywordInput.get('min-width'), '0')
-assert.deepEqual([...declarationsOf('.dsh-mrr-input-keywords input').keys()].sort(), ['text-align'])
-assert.equal(declarationsOf('.dsh-mrr-input-keywords input').get('text-align'), 'left')
+// The keyword section follows the sibling rule-list settings: a separated
+// group with a title, help copy, a head row with the Add button, and one
+// full-width Input plus a shared ghost remove button per keyword.
+const sectionRule = declarationsOf('.dsh-mrr-settings-section')
+assert.deepEqual([...sectionRule.keys()].sort(), ['border-top', 'display', 'flex-direction', 'gap', 'margin-top', 'padding-top'])
+assert.equal(sectionRule.get('border-top'), '1px solid var(--dsw-alias-border-l2)')
+const sectionTitle = declarationsOf('.dsh-mrr-settings-section-title')
+assert.equal(sectionTitle.get('font-size'), '16px')
+assert.equal(sectionTitle.get('font-weight'), '600')
+assert.equal(sectionTitle.get('line-height'), '24px')
+const sectionNote = declarationsOf('.dsh-mrr-settings-section-note')
+assert.equal(sectionNote.get('font-size'), '13px')
+assert.equal(sectionNote.get('line-height'), '20px')
+assert.equal(sectionNote.get('color'), 'var(--dsw-alias-label-secondary)')
+for (const selector of ['.dsh-mrr-help', '.dsh-mrr-keyword-empty']) {
+  const copyRule = declarationsOf(selector)
+  assert.equal(copyRule.get('font-size'), '12px', selector + ' font-size')
+  assert.equal(copyRule.get('line-height'), '18px', selector + ' line-height')
+  assert.equal(copyRule.get('color'), 'var(--dsw-alias-label-tertiary)', selector + ' color')
+}
+const keywordInputRule = declarationsOf('.dsh-mrr-keyword-input')
+assert.deepEqual([...keywordInputRule.keys()].sort(), ['flex', 'min-width'])
+assert.equal(keywordInputRule.get('flex'), '1 1 auto')
+assert.equal(declarationsOf('.dsh-mrr-keyword-input.dsh-mrr-input-invalid').get('border-color'), 'var(--dsw-alias-state-error-primary)')
+assert.equal(declarationsOf('.dsh-mrr-keyword-input.dsh-mrr-input-disabled').get('opacity'), '.5')
+assert.equal(declarationsOf('.dsh-mrr-field-head .dsh-mrr-label').get('flex'), '1 1 auto')
 const invalidRule = declarationsOf('.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-invalid')
 assert.deepEqual([...invalidRule.keys()], ['border-color'])
 assert.equal(invalidRule.get('border-color'), 'var(--dsw-alias-state-error-primary)')

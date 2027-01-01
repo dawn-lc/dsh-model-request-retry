@@ -520,6 +520,15 @@ const styleNodesOf = (tree) => collect(tree, (node) => node.type === 'style')
 const footOf = (tree) => collect(tree, (node) => node.props.className === 'dsh-mrr-settings-foot')[0]
 const inputOf = (tree, key) => inputsOf(tree).find((node) => node.props['data-model-request-retry-setting'] === key)
 const errorOf = (tree, key) => collect(tree, (node) => node.props.id === 'dsh-mrr-setting-' + key + '-error')[0]
+const keywordFieldOf = (tree) => collect(tree, (node) => node.props['data-model-request-retry-field'] === 'keywordRetryKeywords')[0]
+const keywordInputsOf = (tree) => inputsOf(tree).filter((node) => node.props['data-model-request-retry-keyword'] !== undefined)
+const keywordInputAt = (tree, index) => keywordInputsOf(tree).find((node) => node.props['data-model-request-retry-keyword'] === index)
+const keywordListOf = (tree) => collect(tree, (node) => node.props['data-model-request-retry-keyword-list'] === '1')[0]
+const keywordAddOf = (tree) => collect(tree, (node) => node.type === primitivesStub.Button && node.props['data-model-request-retry-keyword-add'] === '1')[0]
+const keywordRemoveOf = (tree, index) => collect(tree, (node) => node.type === primitivesStub.Button && node.props['data-model-request-retry-keyword-remove'] === index)[0]
+const keywordEmptyOf = (tree) => collect(tree, (node) => node.props['data-model-request-retry-keyword-empty'] === '1')[0]
+const keywordErrorOf = (tree) => collect(tree, (node) => node.props.id === 'dsh-mrr-setting-keywordRetryKeywords-error')[0]
+const keywordSectionOf = (tree) => collect(tree, (node) => node.props.className === 'dsh-mrr-settings-section')[0]
 
 function mountSettings(snapshotOverrides = {}, t = translate) {
   let snapshot = {
@@ -561,24 +570,27 @@ async function flush() {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-// The ready card is the compact layout: heading and intro, five numeric
-// label-left / input-right rows, one keyword text row, and the auto-save
-// footer. Every control is DSH's shared Input primitive, with no plugin-owned
-// buttons or form chrome.
+// The ready card keeps the compact numeric rows, then adds a separated
+// keyword section following sibling plugins' rule-list settings: a titled
+// group, a help line under the retry count, and a keyword list whose field
+// head carries the shared Add button. With no keywords the list shows its
+// empty state; every control is still a DSH primitive, with no plugin-owned
+// form chrome.
 const card = mountSettings()
 const ready = card.render()
 const inputs = inputsOf(ready)
-assert.equal(inputs.length, 6)
+assert.equal(inputs.length, 5)
 assert.deepEqual(inputs.map((node) => node.props['data-model-request-retry-setting']), [
-  'timeoutMs', 'autoRetryMax', 'autoRetryInitialDelayMs', 'autoRetryMaxDelayMs', 'keywordRetryMax', 'keywordRetryKeywords',
+  'timeoutMs', 'autoRetryMax', 'autoRetryInitialDelayMs', 'autoRetryMaxDelayMs', 'keywordRetryMax',
 ])
 assert.deepEqual(inputs.map((node) => node.props.id), [
   'dsh-mrr-setting-timeoutMs', 'dsh-mrr-setting-autoRetryMax',
   'dsh-mrr-setting-autoRetryInitialDelayMs', 'dsh-mrr-setting-autoRetryMaxDelayMs',
-  'dsh-mrr-setting-keywordRetryMax', 'dsh-mrr-setting-keywordRetryKeywords',
+  'dsh-mrr-setting-keywordRetryMax',
 ])
-assert.deepEqual(inputs.map((node) => node.props.value), ['0', '3', '1000', '8000', '1', ''])
-const numericInputs = inputs.slice(0, 5)
+assert.deepEqual(inputs.map((node) => node.props.value), ['0', '3', '1000', '8000', '1'])
+assert.equal(keywordInputsOf(ready).length, 0)
+const numericInputs = inputs
 assert.deepEqual(numericInputs.map((node) => node.props.min), [0, 0, 0, 0, 0])
 assert.deepEqual(numericInputs.map((node) => node.props.max), [3_600_000, 10, 600_000, 600_000, 10])
 assert.deepEqual(numericInputs.map((node) => node.props.step), [1_000, 1, 100, 100, 1])
@@ -589,30 +601,62 @@ for (const input of numericInputs) {
   assert.equal(input.props.spellCheck, false)
   assert.equal(input.props.disabled, false)
   assert.equal(input.props['aria-invalid'], undefined)
-  assert.equal(input.props['aria-describedby'], undefined)
   assert.equal(input.props.style, undefined)
   const classes = input.props.className.split(' ')
   assert.ok(classes.includes('dsh-mrr-input'))
-  assert.ok(!classes.includes('dsh-mrr-input-keywords'))
   assert.ok(!classes.includes('dsh-mrr-input-invalid'))
   assert.ok(!classes.includes('dsh-mrr-input-disabled'))
 }
-// The keyword list is a single-line native Input: left-aligned, wider, with a
-// placeholder explaining the comma-separated, case-insensitive format.
-const keywordInputNode = inputOf(ready, 'keywordRetryKeywords')
-assert.equal(keywordInputNode.props.type, 'text')
-assert.equal(keywordInputNode.props.inputMode, undefined)
-assert.equal(keywordInputNode.props.autoComplete, 'off')
-assert.equal(keywordInputNode.props.spellCheck, false)
-assert.equal(keywordInputNode.props.disabled, false)
-assert.equal(keywordInputNode.props.placeholder, 'Separate keywords with commas (case-insensitive)')
-assert.equal(keywordInputNode.props['aria-invalid'], undefined)
-assert.equal(keywordInputNode.props['aria-describedby'], undefined)
-assert.equal(keywordInputNode.props.style, undefined)
-assert.deepEqual(keywordInputNode.props.className.split(' ').sort(), ['dsh-mrr-input', 'dsh-mrr-input-keywords'])
+for (const key of ['timeoutMs', 'autoRetryMax', 'autoRetryInitialDelayMs', 'autoRetryMaxDelayMs']) {
+  assert.equal(inputOf(ready, key).props['aria-describedby'], undefined)
+}
+// The retry count stays a native numeric Input, now with its own help copy
+// under the label inside the keyword section.
+const keywordMaxInput = inputOf(ready, 'keywordRetryMax')
+assert.equal(keywordMaxInput.props['aria-describedby'], 'dsh-mrr-setting-keywordRetryMax-help')
+const keywordMaxHelp = collect(ready, (node) => node.props.id === 'dsh-mrr-setting-keywordRetryMax-help')[0]
+assert.equal(keywordMaxHelp.type, 'p')
+assert.match(textOf(keywordMaxHelp), /0 disables keyword retries/)
+assert.match(textOf(keywordMaxHelp), /0–10/)
+const section = keywordSectionOf(ready)
+assert.ok(section)
+assert.equal(section.props.role, 'group')
+assert.equal(section.props['aria-labelledby'], 'dsh-mrr-setting-keyword-section-title')
+const sectionTitle = collect(ready, (node) => node.props.id === 'dsh-mrr-setting-keyword-section-title')[0]
+assert.equal(sectionTitle.type, 'h4')
+assert.equal(textOf(sectionTitle), 'Keyword-triggered retries')
+assert.match(textOf(ready), /Retry the same step immediately when a response or an error message contains a configured keyword\./)
+// The keyword list has a head (label + shared ghost Add button), a help line,
+// and an empty state until the first keyword is added. It no longer renders a
+// single comma-separated text input.
+const keywordField = keywordFieldOf(ready)
+assert.ok(keywordField)
+assert.equal(textOf(keywordField), 'Retry keywordsAdd keywordOne keyword per row. Matching ignores case. Up to 100 keywords, 4000 characters total.No keywords yet. Add a keyword to enable keyword retries.')
+const keywordListLabel = collect(ready, (node) => node.props.id === 'dsh-mrr-setting-keywordRetryKeywords-label')[0]
+assert.equal(keywordListLabel.type, 'span')
+assert.equal(textOf(keywordListLabel), 'Retry keywords')
+const keywordHelp = collect(ready, (node) => node.props.id === 'dsh-mrr-setting-keywordRetryKeywords-help')[0]
+assert.equal(keywordHelp.type, 'p')
+assert.match(textOf(keywordHelp), /One keyword per row/)
+const addKeywordButton = keywordAddOf(ready)
+assert.ok(addKeywordButton)
+assert.equal(addKeywordButton.type, primitivesStub.Button)
+assert.equal(addKeywordButton.props.variant, 'ghost')
+assert.equal(addKeywordButton.props.size, 'sm')
+assert.equal(addKeywordButton.props.disabled, false)
+assert.equal(addKeywordButton.props['aria-describedby'], 'dsh-mrr-setting-keywordRetryKeywords-help')
+assert.equal(addKeywordButton.props['data-model-request-retry-keyword-add'], '1')
+assert.equal(addKeywordButton.props.icon.type, primitivesStub.IconPlusOutlineRegular)
+assert.equal(textOf(addKeywordButton), 'Add keyword')
+const keywordEmpty = keywordEmptyOf(ready)
+assert.ok(keywordEmpty)
+assert.equal(keywordEmpty.type, 'p')
+assert.match(textOf(keywordEmpty), /No keywords yet/)
+assert.equal(keywordListOf(ready), undefined, 'no list container while empty')
+assert.equal(keywordRemoveOf(ready, 0), undefined)
 const labels = labelsOf(ready)
 assert.deepEqual(labels.map((node) => textOf(node)), [
-  'Wait for the user (ms)', 'Automatic retries', 'First delay (ms)', 'Max delay (ms)', 'Keyword retries', 'Retry keywords',
+  'Wait for the user (ms)', 'Automatic retries', 'First delay (ms)', 'Max delay (ms)', 'Keyword retries',
 ])
 assert.deepEqual(labels.map((node) => node.props.htmlFor), inputs.map((node) => node.props.id))
 for (let index = 0; index < labels.length; index += 1) {
@@ -624,14 +668,16 @@ assert.match(readyText, /Retry settings/)
 assert.match(readyText, /Automatic retries run after built-in policies/)
 assert.match(readyText, /Changes save automatically and apply immediately/)
 assert.doesNotMatch(readyText, /Overridden|Reset to default|Discard|\bSave\b/)
-assert.equal(collect(ready, (node) => node.type === 'button').length, 0)
+assert.equal(collect(ready, (node) => node.type === 'button').length, 0, 'no native buttons; only shared primitives')
+assert.equal(collect(ready, (node) => node.type === primitivesStub.Button).length, 1, 'the empty list only shows Add')
 assert.equal(collect(ready, (node) => node.type === 'form').length, 0)
 const readyStyles = styleNodesOf(ready)
 assert.equal(readyStyles.length, 1)
 assert.ok(readyStyles[0].children.includes('.dsh-mrr-input{box-sizing:border-box;flex:none;width:118px}'))
 assert.ok(readyStyles[0].children.includes('.dsh-mrr-input input{text-align:right;font-variant-numeric:tabular-nums}'))
-assert.ok(readyStyles[0].children.includes('.dsh-mrr-input-keywords{box-sizing:border-box;flex:0 1 320px;width:320px;min-width:0;max-width:60%}'))
-assert.ok(readyStyles[0].children.includes('.dsh-mrr-input-keywords input{text-align:left}'))
+assert.ok(readyStyles[0].children.includes('.dsh-mrr-settings-section{display:flex;flex-direction:column;gap:4px;margin-top:18px;padding-top:18px;border-top:1px solid var(--dsw-alias-border-l2)}'))
+assert.ok(readyStyles[0].children.includes('.dsh-mrr-field-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0 0}'))
+assert.ok(readyStyles[0].children.includes('.dsh-mrr-keyword-input{flex:1 1 auto;min-width:0}'))
 for (const node of collect(ready, () => true)) assert.equal(node.props.style, undefined, 'no inline style object')
 const readyFoot = footOf(ready)
 assert.equal(readyFoot.props.role, 'status')
@@ -641,11 +687,11 @@ assert.match(textOf(readyFoot), /Changes save automatically/)
 
 // Missing snapshot values fall back to the schema defaults; explicit zeros are
 // preserved rather than treated as absent.
-assert.deepEqual(inputsOf(mountSettings({ value: {} }).render()).map((node) => node.props.value), ['0', '3', '1000', '8000', '1', ''])
+assert.deepEqual(inputsOf(mountSettings({ value: {} }).render()).map((node) => node.props.value), ['0', '3', '1000', '8000', '1'])
 assert.deepEqual(
   inputsOf(mountSettings({ value: { timeoutMs: 0, autoRetryMax: 0, autoRetryInitialDelayMs: 0, autoRetryMaxDelayMs: 0, keywordRetryMax: 0, keywordRetryKeywords: '' } }).render())
     .map((node) => node.props.value),
-  ['0', '0', '0', '0', '0', ''],
+  ['0', '0', '0', '0', '0'],
 )
 
 // Loading and unavailable namespaces keep the heading and show a status line
@@ -728,30 +774,106 @@ assert.equal(unchanged.state.mutations.length, 0)
 assert.equal(inputOf(unchangedTree, 'autoRetryMax').props.value, '3')
 assert.match(textOf(footOf(unchangedTree)), /Changes save automatically/)
 
-// The keyword list saves trimmed text on blur. An unchanged draft writes
-// nothing and restores the stored text; Escape discards the draft; clearing
-// the field saves an empty string, which disables keyword retries.
+// A legacy comma-separated stored value splits into one row per keyword, and
+// every row is a full-width native Input with its own shared ghost remove
+// button (the IconTrashOutlineRegular icon, localized label and title).
+const legacyKeywords = mountSettings({ value: {
+  timeoutMs: 0, autoRetryMax: 3, autoRetryInitialDelayMs: 1_000, autoRetryMaxDelayMs: 8_000,
+  keywordRetryMax: 1, keywordRetryKeywords: '  badword, 无法回答 ,badword ',
+} })
+let legacyTree = legacyKeywords.render()
+assert.equal(keywordInputsOf(legacyTree).length, 2)
+assert.deepEqual(keywordInputsOf(legacyTree).map((node) => node.props.value), ['badword', '无法回答'])
+assert.deepEqual(keywordInputsOf(legacyTree).map((node) => node.props.id), [
+  'dsh-mrr-setting-keywordRetryKeywords-0', 'dsh-mrr-setting-keywordRetryKeywords-1',
+])
+const legacyList = keywordListOf(legacyTree)
+assert.ok(legacyList)
+assert.equal(legacyList.props.role, 'list')
+assert.equal(legacyList.props['aria-labelledby'], 'dsh-mrr-setting-keywordRetryKeywords-label')
+const legacyRows = collect(legacyTree, (node) => node.props.role === 'listitem')
+assert.equal(legacyRows.length, 2)
+assert.deepEqual(legacyRows.map((node) => node.props['data-model-request-retry-keyword-row']), [0, 1])
+assert.equal(keywordEmptyOf(legacyTree), undefined)
+const firstKeyword = keywordInputAt(legacyTree, 0)
+assert.equal(firstKeyword.type, primitivesStub.Input)
+assert.equal(firstKeyword.props.type, undefined)
+assert.equal(firstKeyword.props.autoComplete, 'off')
+assert.equal(firstKeyword.props.spellCheck, false)
+assert.equal(firstKeyword.props.disabled, false)
+assert.equal(firstKeyword.props['aria-label'], 'Retry keywords 1')
+assert.equal(firstKeyword.props['aria-describedby'], 'dsh-mrr-setting-keywordRetryKeywords-help')
+assert.equal(firstKeyword.props['aria-invalid'], undefined)
+assert.equal(firstKeyword.props.placeholder, 'Keyword, e.g. data_inspection_failed')
+assert.equal(firstKeyword.props.style, undefined)
+assert.deepEqual(firstKeyword.props.className.split(' ').sort(), ['dsh-mrr-keyword-input'])
+assert.equal(keywordInputAt(legacyTree, 1).props['aria-label'], 'Retry keywords 2')
+const firstRemove = keywordRemoveOf(legacyTree, 0)
+assert.ok(firstRemove)
+assert.equal(firstRemove.type, primitivesStub.Button)
+assert.equal(firstRemove.props.variant, 'ghost')
+assert.equal(firstRemove.props.size, 'sm')
+assert.equal(firstRemove.props.icon.type, primitivesStub.IconTrashOutlineRegular)
+assert.equal(firstRemove.props['aria-label'], 'Remove keyword 1')
+assert.equal(firstRemove.props.title, 'Remove keyword')
+assert.equal(firstRemove.props.disabled, false)
+assert.equal(keywordRemoveOf(legacyTree, 1).props['aria-label'], 'Remove keyword 2')
+// A legacy value needs no write just to normalize; blurring an unchanged list
+// writes nothing and keeps the rows.
+keywordFieldOf(legacyTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+await flush()
+legacyTree = legacyKeywords.render()
+assert.equal(legacyKeywords.state.mutations.length, 0)
+assert.deepEqual(keywordInputsOf(legacyTree).map((node) => node.props.value), ['badword', '无法回答'])
+assert.match(textOf(footOf(legacyTree)), /Changes save automatically/)
+
+// Editing a row is a draft until the list loses focus: blur normalizes each
+// row, drops blanks and case-only duplicates, and saves one newline-joined
+// string (the Host's parser already accepts line breaks). While the write is
+// in flight every control is disabled; acceptance shows Saved and re-seeds.
 const keywordsCase = mountSettings()
 let kwTree = keywordsCase.render()
-assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, '')
-inputOf(kwTree, 'keywordRetryKeywords').props.onChange({ target: { value: '  badword, 无法回答  ' } })
+keywordAddOf(kwTree).props.onClick()
 kwTree = keywordsCase.render()
-assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, '  badword, 无法回答  ')
+assert.equal(keywordInputsOf(kwTree).length, 1)
+assert.equal(keywordInputAt(kwTree, 0).props.value, '')
+keywordInputAt(kwTree, 0).props.onChange({ target: { value: '  BadWord  ' } })
+kwTree = keywordsCase.render()
+assert.equal(keywordInputAt(kwTree, 0).props.value, '  BadWord  ')
 assert.match(textOf(footOf(kwTree)), /Changes save automatically/)
-inputOf(kwTree, 'keywordRetryKeywords').props.onBlur()
-const kwSaving = keywordsCase.render()
-assert.match(textOf(footOf(kwSaving)), /Saving…/)
-assert.equal(inputOf(kwSaving, 'keywordRetryKeywords').props.disabled, true)
-assert.ok(inputOf(kwSaving, 'keywordRetryKeywords').props.className.split(' ').includes('dsh-mrr-input-disabled'))
-assert.equal(keywordsCase.state.mutations.length, 1)
-assert.deepEqual(keywordsCase.state.mutations[0], { op: 'set', path: ['keywordRetryKeywords'], value: 'badword, 无法回答' })
+// Moving focus inside the list (to Add or another row) is not leaving the
+// field: no write yet and the draft stays visible.
+keywordFieldOf(kwTree).props.onBlur({ relatedTarget: { tagName: 'BUTTON' }, currentTarget: { contains: () => true } })
 await flush()
 kwTree = keywordsCase.render()
-assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, 'badword, 无法回答')
-assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.disabled, false)
+assert.equal(keywordsCase.state.mutations.length, 0)
+assert.equal(keywordInputAt(kwTree, 0).props.value, '  BadWord  ')
+keywordAddOf(kwTree).props.onClick()
+kwTree = keywordsCase.render()
+assert.equal(keywordInputsOf(kwTree).length, 2)
+keywordInputAt(kwTree, 1).props.onChange({ target: { value: 'badword' } })
+kwTree = keywordsCase.render()
+keywordAddOf(kwTree).props.onClick()
+kwTree = keywordsCase.render()
+keywordInputAt(kwTree, 2).props.onChange({ target: { value: '   ' } })
+kwTree = keywordsCase.render()
+keywordFieldOf(kwTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+const kwSaving = keywordsCase.render()
+assert.match(textOf(footOf(kwSaving)), /Saving…/)
+assert.ok(keywordInputsOf(kwSaving).every((node) => node.props.disabled === true))
+assert.ok(keywordInputsOf(kwSaving).every((node) => node.props.className.split(' ').includes('dsh-mrr-input-disabled')))
+assert.equal(keywordAddOf(kwSaving).props.disabled, true)
+assert.ok(collect(kwSaving, (node) => node.type === primitivesStub.Button).every((node) => node.props.disabled === true))
+assert.equal(keywordsCase.state.mutations.length, 1)
+assert.deepEqual(keywordsCase.state.mutations[0], { op: 'set', path: ['keywordRetryKeywords'], value: 'BadWord' })
+await flush()
+kwTree = keywordsCase.render()
+assert.equal(keywordInputsOf(kwTree).length, 1)
+assert.equal(keywordInputAt(kwTree, 0).props.value, 'BadWord')
+assert.equal(keywordInputAt(kwTree, 0).props.disabled, false)
 assert.equal(textOf(footOf(kwTree)), 'Saved')
-assert.equal(keywordsCase.getSnapshot().value.keywordRetryKeywords, 'badword, 无法回答')
-assert.equal(errorOf(kwTree, 'keywordRetryKeywords'), undefined)
+assert.equal(keywordsCase.getSnapshot().value.keywordRetryKeywords, 'BadWord')
+assert.equal(keywordErrorOf(kwTree), undefined)
 // Changing the number of keyword retries saves independently.
 inputOf(kwTree, 'keywordRetryMax').props.onChange({ target: { value: '4' } })
 kwTree = keywordsCase.render()
@@ -762,34 +884,217 @@ assert.equal(keywordsCase.state.mutations.length, 2)
 assert.deepEqual(keywordsCase.state.mutations[1], { op: 'set', path: ['keywordRetryMax'], value: 4 })
 assert.equal(inputOf(kwTree, 'keywordRetryMax').props.value, '4')
 assert.equal(textOf(footOf(kwTree)), 'Saved')
-// Unchanged after trimming performs no write and restores the stored text.
-inputOf(kwTree, 'keywordRetryKeywords').props.onChange({ target: { value: ' badword, 无法回答 ' } })
+
+// Adding a keyword row, typing a comma-separated paste, and pressing Enter
+// splits it into rows exactly like the Host parser and saves the normalized
+// list. Enter on the field is handled once even when the event bubbles from
+// the inner Input; Escape discards the draft and restores the stored rows.
+keywordAddOf(kwTree).props.onClick()
 kwTree = keywordsCase.render()
-inputOf(kwTree, 'keywordRetryKeywords').props.onBlur()
-await flush()
+keywordInputAt(kwTree, 1).props.onChange({ target: { value: ' first, second；third 、 Fourth ' } })
 kwTree = keywordsCase.render()
-assert.equal(keywordsCase.state.mutations.length, 2)
-assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, 'badword, 无法回答')
-assert.match(textOf(footOf(kwTree)), /Changes save automatically/)
-// Escape discards a keyword draft and never writes.
-inputOf(kwTree, 'keywordRetryKeywords').props.onChange({ target: { value: 'temporary keyword' } })
-kwTree = keywordsCase.render()
-let kwEscPrevented = false
-inputOf(kwTree, 'keywordRetryKeywords').props.onKeyDown({ key: 'Escape', preventDefault() { kwEscPrevented = true } })
-assert.equal(kwEscPrevented, true)
-kwTree = keywordsCase.render()
-assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, 'badword, 无法回答')
-assert.equal(keywordsCase.state.mutations.length, 2)
-// A whitespace-only draft clears the list (empty keywords disable the feature).
-inputOf(kwTree, 'keywordRetryKeywords').props.onChange({ target: { value: '   ' } })
-kwTree = keywordsCase.render()
-inputOf(kwTree, 'keywordRetryKeywords').props.onBlur()
+assert.equal(keywordInputAt(kwTree, 1).props.value, ' first, second；third 、 Fourth ')
+let kwEnterPrevented = false
+keywordFieldOf(kwTree).props.onKeyDown({
+  key: 'Enter',
+  target: { tagName: 'INPUT' },
+  preventDefault() { kwEnterPrevented = true },
+})
+assert.equal(kwEnterPrevented, true)
 await flush()
 kwTree = keywordsCase.render()
 assert.equal(keywordsCase.state.mutations.length, 3)
-assert.deepEqual(keywordsCase.state.mutations[2], { op: 'set', path: ['keywordRetryKeywords'], value: '' })
-assert.equal(inputOf(kwTree, 'keywordRetryKeywords').props.value, '')
+assert.deepEqual(keywordsCase.state.mutations[2], {
+  op: 'set', path: ['keywordRetryKeywords'], value: 'BadWord\nfirst\nsecond\nthird\nFourth',
+})
+assert.deepEqual(keywordInputsOf(kwTree).map((node) => node.props.value), ['BadWord', 'first', 'second', 'third', 'Fourth'])
 assert.equal(textOf(footOf(kwTree)), 'Saved')
+// Enter from the Add/remove button is ignored so the button keeps its click.
+let buttonEnterPrevented = false
+keywordFieldOf(kwTree).props.onKeyDown({
+  key: 'Enter',
+  target: { tagName: 'BUTTON' },
+  preventDefault() { buttonEnterPrevented = true },
+})
+assert.equal(buttonEnterPrevented, false)
+assert.equal(keywordsCase.state.mutations.length, 3)
+// Escape discards edits made since the last accepted list.
+keywordInputAt(kwTree, 0).props.onChange({ target: { value: 'temporary keyword' } })
+kwTree = keywordsCase.render()
+assert.equal(keywordInputAt(kwTree, 0).props.value, 'temporary keyword')
+let kwEscPrevented = false
+keywordFieldOf(kwTree).props.onKeyDown({
+  key: 'Escape',
+  target: { tagName: 'INPUT' },
+  preventDefault() { kwEscPrevented = true },
+})
+assert.equal(kwEscPrevented, true)
+kwTree = keywordsCase.render()
+assert.deepEqual(keywordInputsOf(kwTree).map((node) => node.props.value), ['BadWord', 'first', 'second', 'third', 'Fourth'])
+assert.equal(keywordsCase.state.mutations.length, 3)
+
+// Removing a keyword saves the remaining rows immediately (no blur needed).
+// Removing the last one writes an empty string and returns to the empty
+// state, which disables keyword retries.
+keywordRemoveOf(kwTree, 1).props.onClick()
+await flush()
+kwTree = keywordsCase.render()
+assert.equal(keywordsCase.state.mutations.length, 4)
+assert.deepEqual(keywordsCase.state.mutations[3], {
+  op: 'set', path: ['keywordRetryKeywords'], value: 'BadWord\nsecond\nthird\nFourth',
+})
+assert.deepEqual(keywordInputsOf(kwTree).map((node) => node.props.value), ['BadWord', 'second', 'third', 'Fourth'])
+assert.equal(textOf(footOf(kwTree)), 'Saved')
+const clearCase = mountSettings({ value: {
+  timeoutMs: 0, autoRetryMax: 3, autoRetryInitialDelayMs: 1_000, autoRetryMaxDelayMs: 8_000,
+  keywordRetryMax: 1, keywordRetryKeywords: 'only',
+} })
+let clearTree = clearCase.render()
+keywordRemoveOf(clearTree, 0).props.onClick()
+await flush()
+clearTree = clearCase.render()
+assert.equal(clearCase.state.mutations.length, 1)
+assert.deepEqual(clearCase.state.mutations[0], { op: 'set', path: ['keywordRetryKeywords'], value: '' })
+assert.equal(keywordInputsOf(clearTree).length, 0)
+assert.ok(keywordEmptyOf(clearTree))
+assert.equal(clearCase.getSnapshot().value.keywordRetryKeywords, '')
+assert.equal(textOf(footOf(clearTree)), 'Saved')
+
+// Removing every draft row through edits and blurring also clears the list.
+const blankCase = mountSettings({ value: {
+  timeoutMs: 0, autoRetryMax: 3, autoRetryInitialDelayMs: 1_000, autoRetryMaxDelayMs: 8_000,
+  keywordRetryMax: 1, keywordRetryKeywords: 'one\ntwo',
+} })
+let blankTree = blankCase.render()
+keywordInputAt(blankTree, 0).props.onChange({ target: { value: '   ' } })
+blankTree = blankCase.render()
+keywordInputAt(blankTree, 1).props.onChange({ target: { value: '' } })
+blankTree = blankCase.render()
+keywordFieldOf(blankTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+await flush()
+blankTree = blankCase.render()
+assert.equal(blankCase.state.mutations.length, 1)
+assert.deepEqual(blankCase.state.mutations[0], { op: 'set', path: ['keywordRetryKeywords'], value: '' })
+assert.equal(keywordInputsOf(blankTree).length, 0)
+assert.ok(keywordEmptyOf(blankTree))
+
+// The Host keeps at most 100 keywords and 4000 characters. The editor checks
+// the same bounds before writing so entries are never silently dropped: the
+// over-limit list stays visible, every row is marked invalid with a described
+// error, and no write happens.
+const countCase = mountSettings()
+let countTree = countCase.render()
+keywordAddOf(countTree).props.onClick()
+countTree = countCase.render()
+keywordInputAt(countTree, 0).props.onChange({
+  target: { value: Array.from({ length: 101 }, (_, index) => 'k' + index).join(', ') },
+})
+countTree = countCase.render()
+keywordFieldOf(countTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+countTree = countCase.render()
+assert.equal(countCase.state.mutations.length, 0)
+assert.equal(keywordInputsOf(countTree).length, 1)
+assert.ok(keywordInputAt(countTree, 0).props.value.includes('k100'))
+assert.equal(keywordInputAt(countTree, 0).props['aria-invalid'], true)
+assert.ok(keywordInputAt(countTree, 0).props.className.split(' ').includes('dsh-mrr-input-invalid'))
+assert.equal(keywordInputAt(countTree, 0).props['aria-describedby'], 'dsh-mrr-setting-keywordRetryKeywords-help dsh-mrr-setting-keywordRetryKeywords-error')
+const countError = keywordErrorOf(countTree)
+assert.ok(countError)
+assert.equal(countError.type, 'p')
+assert.equal(countError.props.role, 'alert')
+assert.equal(countError.props.className, 'dsh-mrr-field-error')
+assert.equal(textOf(countError), 'Up to 100 keywords are supported.')
+assert.match(textOf(footOf(countTree)), /Changes save automatically/)
+// Editing clears the error; the same 101 entries still fail on the next blur.
+keywordInputAt(countTree, 0).props.onChange({ target: { value: 'fine' } })
+countTree = countCase.render()
+assert.equal(keywordErrorOf(countTree), undefined)
+assert.equal(keywordInputAt(countTree, 0).props['aria-invalid'], undefined)
+keywordInputAt(countTree, 0).props.onChange({
+  target: { value: Array.from({ length: 101 }, (_, index) => 'k' + index).join('\n') },
+})
+countTree = countCase.render()
+keywordFieldOf(countTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+countTree = countCase.render()
+assert.equal(countCase.state.mutations.length, 0)
+assert.ok(keywordErrorOf(countTree))
+// Escape clears the over-limit draft and its error.
+keywordFieldOf(countTree).props.onKeyDown({ key: 'Escape', target: { tagName: 'INPUT' }, preventDefault() {} })
+countTree = countCase.render()
+assert.equal(keywordErrorOf(countTree), undefined)
+assert.equal(keywordInputsOf(countTree).length, 0)
+
+const lengthCase = mountSettings()
+let lengthTree = lengthCase.render()
+keywordAddOf(lengthTree).props.onClick()
+lengthTree = lengthCase.render()
+keywordInputAt(lengthTree, 0).props.onChange({ target: { value: 'x'.repeat(4001) } })
+lengthTree = lengthCase.render()
+keywordFieldOf(lengthTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+lengthTree = lengthCase.render()
+assert.equal(lengthCase.state.mutations.length, 0)
+assert.equal(keywordInputAt(lengthTree, 0).props.value.length, 4001)
+assert.equal(textOf(keywordErrorOf(lengthTree)), 'The keyword list is limited to 4000 characters.')
+// Exactly 4000 characters is accepted and saved.
+keywordInputAt(lengthTree, 0).props.onChange({ target: { value: 'y'.repeat(4000) } })
+lengthTree = lengthCase.render()
+keywordFieldOf(lengthTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+await flush()
+lengthTree = lengthCase.render()
+assert.equal(lengthCase.state.mutations.length, 1)
+assert.equal(lengthCase.state.mutations[0].value.length, 4000)
+assert.equal(keywordErrorOf(lengthTree), undefined)
+assert.equal(textOf(footOf(lengthTree)), 'Saved')
+
+// A read-only card disables every keyword Input, the Add button, and each
+// remove button, and never writes.
+const readOnlyKeywords = mountSettings({ writable: false, value: {
+  timeoutMs: 0, autoRetryMax: 3, autoRetryInitialDelayMs: 1_000, autoRetryMaxDelayMs: 8_000,
+  keywordRetryMax: 1, keywordRetryKeywords: 'one\ntwo',
+} })
+const readOnlyKeywordTree = readOnlyKeywords.render()
+assert.equal(keywordInputsOf(readOnlyKeywordTree).length, 2)
+assert.ok(keywordInputsOf(readOnlyKeywordTree).every((node) => node.props.disabled === true))
+assert.ok(keywordInputsOf(readOnlyKeywordTree).every((node) => node.props.className.split(' ').includes('dsh-mrr-input-disabled')))
+assert.equal(keywordAddOf(readOnlyKeywordTree).props.disabled, true)
+assert.ok([0, 1].every((index) => keywordRemoveOf(readOnlyKeywordTree, index).props.disabled === true))
+keywordInputAt(readOnlyKeywordTree, 0).props.onChange({ target: { value: 'changed' } })
+assert.equal(keywordInputAt(readOnlyKeywords.render(), 0).props.value, 'one')
+keywordFieldOf(readOnlyKeywords.render()).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+keywordAddOf(readOnlyKeywords.render()).props.onClick()
+keywordRemoveOf(readOnlyKeywords.render(), 0).props.onClick()
+await flush()
+assert.equal(readOnlyKeywords.state.mutations.length, 0)
+
+// A refused or failed keyword write leaves the draft rows visible, shows Save
+// failed as an alert, and keeps the accepted rows in effect until the next
+// save succeeds.
+const refusedKeywords = mountSettings({ value: {
+  timeoutMs: 0, autoRetryMax: 3, autoRetryInitialDelayMs: 1_000, autoRetryMaxDelayMs: 8_000,
+  keywordRetryMax: 1, keywordRetryKeywords: 'accepted',
+} })
+refusedKeywords.state.refuse = true
+let refusedKeywordTree = refusedKeywords.render()
+keywordInputAt(refusedKeywordTree, 0).props.onChange({ target: { value: 'draft' } })
+refusedKeywordTree = refusedKeywords.render()
+keywordFieldOf(refusedKeywordTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+await flush()
+refusedKeywordTree = refusedKeywords.render()
+assert.equal(refusedKeywords.state.mutations.length, 1)
+assert.equal(refusedKeywords.getSnapshot().value.keywordRetryKeywords, 'accepted')
+assert.equal(keywordInputAt(refusedKeywordTree, 0).props.value, 'draft')
+assert.equal(footOf(refusedKeywordTree).props['data-kind'], 'error')
+assert.equal(footOf(refusedKeywordTree).props.role, 'alert')
+assert.match(textOf(footOf(refusedKeywordTree)), /Save failed/)
+assert.ok(keywordInputsOf(refusedKeywordTree).every((node) => node.props.disabled === false))
+refusedKeywords.state.refuse = false
+keywordFieldOf(refusedKeywordTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+await flush()
+refusedKeywordTree = refusedKeywords.render()
+assert.equal(refusedKeywords.state.mutations.length, 2)
+assert.equal(refusedKeywords.getSnapshot().value.keywordRetryKeywords, 'draft')
+assert.equal(keywordInputAt(refusedKeywordTree, 0).props.value, 'draft')
+assert.equal(textOf(footOf(refusedKeywordTree)), 'Saved')
 
 // An out-of-range draft stays visible with inline feedback, marks the native
 // wrapper invalid, and performs no write. Focus clears the error; Escape
@@ -903,6 +1208,9 @@ for (const [field, text, accepted, applied] of validationCases) {
     assert.deepEqual(validation.state.mutations[0], { op: 'set', path: [field], value: applied })
     assert.equal(inputOf(validationTree, field).props.value, String(applied))
     assert.equal(inputOf(validationTree, field).props['aria-invalid'], undefined)
+    if (field === 'keywordRetryMax') {
+      assert.equal(inputOf(validationTree, field).props['aria-describedby'], 'dsh-mrr-setting-keywordRetryMax-help')
+    }
     assert.equal(errorOf(validationTree, field), undefined)
     assert.equal(textOf(footOf(validationTree)), 'Saved')
   } else {
@@ -911,6 +1219,9 @@ for (const [field, text, accepted, applied] of validationCases) {
     assert.equal(inputOf(validationTree, field).props['aria-invalid'], true)
     assert.ok(inputOf(validationTree, field).props.className.split(' ').includes('dsh-mrr-input-invalid'))
     assert.equal(errorOf(validationTree, field).props.role, 'alert')
+    if (field === 'keywordRetryMax') {
+      assert.equal(inputOf(validationTree, field).props['aria-describedby'], 'dsh-mrr-setting-keywordRetryMax-help dsh-mrr-setting-keywordRetryMax-error')
+    }
     assert.match(textOf(footOf(validationTree)), /Changes save automatically/)
   }
 }
@@ -969,8 +1280,23 @@ assert.match(textOf(zhTree), /重试设置/)
 assert.match(textOf(zhTree), /更改会自动保存并立即生效/)
 assert.equal(textOf(footOf(zhTree)), '更改会自动保存并立即生效，无需重启。')
 assert.equal(labelsOf(zhTree)[0].props.htmlFor, 'dsh-mrr-setting-timeoutMs')
-assert.deepEqual(labelsOf(zhTree).slice(4).map((node) => textOf(node)), ['关键词重试次数', '关键词列表'])
-assert.equal(inputOf(zhTree, 'keywordRetryKeywords').props.placeholder, '多个关键词用逗号分隔（不区分大小写）')
+assert.deepEqual(labelsOf(zhTree).slice(4).map((node) => textOf(node)), ['关键词重试次数'])
+assert.equal(textOf(collect(zhTree, (node) => node.props.id === 'dsh-mrr-setting-keywordRetryKeywords-label')[0]), '关键词列表')
+assert.equal(textOf(keywordAddOf(zhTree)), '添加关键词')
+assert.match(textOf(collect(zhTree, (node) => node.props.id === 'dsh-mrr-setting-keywordRetryKeywords-help')[0]), /每行一个关键词/)
+assert.match(textOf(collect(zhTree, (node) => node.props.id === 'dsh-mrr-setting-keywordRetryMax-help')[0]), /0 关闭关键词重试/)
+assert.match(textOf(keywordEmptyOf(zhTree)), /还没有关键词/)
+assert.match(textOf(collect(zhTree, (node) => node.props.id === 'dsh-mrr-setting-keyword-section-title')[0]), /关键词触发的重试/)
+for (const [locale, dict] of Object.entries(dictionaries)) {
+  for (const key of [
+    'settings.keywordSectionTitle', 'settings.keywordSectionNote',
+    'settings.keywordRetryMaxHelp', 'settings.keywordRetryKeywordsHelp',
+    'settings.keywordRetryKeywordsEmpty', 'settings.keywordPlaceholder', 'settings.keywordAdd', 'settings.keywordRemove',
+    'settings.keywordLimitCount', 'settings.keywordLimitLength',
+  ]) {
+    assert.ok(typeof dict[key] === 'string' && dict[key].length > 0, locale + ' translates ' + key)
+  }
+}
 
 // --- Keyword-retry request row ---------------------------------------------
 // Each keyword-triggered retry also carries the canonical request the Host

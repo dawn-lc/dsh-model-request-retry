@@ -17,6 +17,8 @@ export function makePrimitivesStub() {
     CodeBlock: function CodeBlock() {},
     DisclosureRow: function DisclosureRow() {},
     FailureNotice: function FailureNotice() {},
+    IconPlusOutlineRegular: function IconPlusOutlineRegular() {},
+    IconTrashOutlineRegular: function IconTrashOutlineRegular() {},
     Input: function Input() {},
   }
 }

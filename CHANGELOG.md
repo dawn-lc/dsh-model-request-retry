@@ -1,3 +1,15 @@
+## [3.3.0] - 2027-01-01
+
+### Added
+
+- **Keyword retry settings are now a rule-style list editor.** The settings card groups the keyword options under **Keyword-triggered retries**, explains the trigger rule, and gives **Keyword retries** its own 0–10 help. **Retry keywords** follows the list-editing pattern of sibling plugins: an **Add keyword** button with DSH's plus icon in the field head, one full-width native `Input` per keyword, a shared ghost remove button with the trash icon (localized `aria-label` and title), an empty state, and list help copy. New rows start empty; typing stays a draft until the list loses focus or receives `Enter`, `Esc` restores the stored rows, focus moving within the list (Add, another row, remove) does not commit, and removing a row saves the remaining list immediately. Legacy comma/semicolon/Chinese-separator strings are read into rows; saving writes the normalized list newline-separated (the Host format), trimming rows, ignoring blanks, collapsing case-only duplicates, and splitting pasted separator lists so the editor and Host parser always agree. A list over the Host bounds (100 keywords / 4000 characters) stays fully visible with every row marked invalid, an inline alert naming the limit, and no write, instead of silently truncating after save. Clearing all rows saves `''` and returns to the empty state. The Host schema and protocol are unchanged: the stored value remains a string.
+- Tests cover the new editor: legacy separator parsing and deduplication, empty state, Add and immediate remove persistence, draft/blur/internal focus/Enter/Esc behavior, pasted-list splitting, count and length limit errors, read-only, refused and failed writes, localized labels, and the shared icon primitives.
+
+### Changed
+
+- Client bundle: `plugin/client.js` adds the keyword section and list classes (section, field head, label stack, help, keyword list/row/input/empty; 43 scoped CSS rules total), imports `IconPlusOutlineRegular` and `IconTrashOutlineRegular`, and replaces the single keyword text `Input` and its placeholder with the list editor. Eight locale dictionaries add the section, help, empty-state, placeholder, add/remove, and limit messages and drop the obsolete keyword-list placeholder key.
+- Docs and contract: the READMEs describe the new editor; the contract pins the section/list styles, icon imports, and class whitelist.
+
 ## [3.2.0] - 2027-01-01
 
 ### Added
