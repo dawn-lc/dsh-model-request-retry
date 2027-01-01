@@ -5,9 +5,7 @@ import {
   DEFAULT_TIMEOUT_MS,
   KEYWORD_RETRY_FAILURE_CODE,
   KEYWORD_RETRY_POLICY_KEY,
-  MAX_KEYWORD_COUNT,
   MAX_KEYWORD_RETRY,
-  MAX_KEYWORD_TEXT_LENGTH,
   MAX_TIMEOUT_MS,
   MIN_TIMEOUT_MS,
   NO_LIVE_AGENT_TEXT,
@@ -119,10 +117,8 @@ assert.equal(autoRetryCategory({}), null)
 // Keyword retries: constants, list parsing, config clamping, and matching.
 assert.equal(DEFAULT_KEYWORD_RETRY_MAX, 1)
 assert.equal(MAX_KEYWORD_RETRY, 10)
-assert.equal(MAX_KEYWORD_COUNT, 100)
 assert.equal(KEYWORD_RETRY_POLICY_KEY, 'model-request-retry:keyword')
 assert.equal(KEYWORD_RETRY_FAILURE_CODE, 'KEYWORD_MATCH')
-assert.equal(typeof MAX_KEYWORD_TEXT_LENGTH, 'number')
 
 assert.deepEqual(parseKeywordList(undefined), [])
 assert.deepEqual(parseKeywordList(null), [])
@@ -132,7 +128,7 @@ assert.deepEqual(parseKeywordList('alpha, beta，gamma；delta; epsilon\nzeta、
 assert.deepEqual(parseKeywordList('  bad word ,  other  '), ['bad word', 'other'])
 assert.deepEqual(parseKeywordList('Error, error, ERROR, 失败, 失败'), ['Error', '失败'])
 assert.deepEqual(parseKeywordList(['a', 1, null, 'b']), ['a', 'b'])
-assert.equal(parseKeywordList(Array.from({ length: 150 }, (_, index) => 'k' + index)).length, 100)
+assert.equal(parseKeywordList(Array.from({ length: 150 }, (_, index) => 'k' + index)).length, 150)
 
 assert.deepEqual(readKeywordRetry(undefined), { maxRetries: 1, keywords: [], raw: '' })
 assert.deepEqual(readKeywordRetry({ keywordRetryMax: 0, keywordRetryKeywords: 'a, b' }), { maxRetries: 0, keywords: ['a', 'b'], raw: 'a, b' })
@@ -144,7 +140,7 @@ assert.equal(readKeywordRetry({ keywordRetryMax: Number.NaN }).maxRetries, 1)
 assert.equal(readKeywordRetry({ keywordRetryMax: { get: () => 4 } }).maxRetries, 4)
 assert.deepEqual(readKeywordRetry({ keywordRetryKeywords: ['foo', 'bar'] }).keywords, ['foo', 'bar'])
 assert.equal(readKeywordRetry({ keywordRetryKeywords: ['foo', 'bar'] }).raw, 'foo, bar')
-assert.equal(readKeywordRetry({ keywordRetryKeywords: 'x'.repeat(5000) }).raw.length, MAX_KEYWORD_TEXT_LENGTH)
+assert.equal(readKeywordRetry({ keywordRetryKeywords: 'x'.repeat(5000) }).raw.length, 5000)
 assert.deepEqual(readKeywordRetry({ keywordRetryKeywords: { get: () => 'wrapped' } }).keywords, ['wrapped'])
 
 assert.equal(findKeyword('Hello World', ['world']), 'world')

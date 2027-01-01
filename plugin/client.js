@@ -80,7 +80,6 @@ window.__ModuleLoader__.load({
       '.dsh-mrr-keyword-list{display:flex;flex-direction:column;gap:6px;padding:8px 0 0}',
       '.dsh-mrr-keyword-row{display:flex;align-items:center;gap:8px}',
       '.dsh-mrr-keyword-input{flex:1 1 auto;min-width:0}',
-      '.dsh-mrr-keyword-input.dsh-mrr-input-invalid{border-color:var(--dsw-alias-state-error-primary)}',
       '.dsh-mrr-keyword-input.dsh-mrr-input-disabled{opacity:.5}',
       '.dsh-mrr-keyword-empty{margin:0;padding:8px 0 0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}',
       '@media (max-width:520px){.dsh-mrr-row{gap:14px}}',
@@ -136,8 +135,6 @@ window.__ModuleLoader__.load({
       'settings.keywordPlaceholder': 'Keyword, e.g. data_inspection_failed',
       'settings.keywordAdd': 'Add keyword',
       'settings.keywordRemove': 'Remove keyword',
-      'settings.keywordLimitCount': 'Up to 100 keywords are supported.',
-      'settings.keywordLimitLength': 'The keyword list is limited to 4000 characters.',
       'settings.save': 'Save',
       'settings.saving': 'Saving…',
       'settings.saved': 'Saved',
@@ -201,8 +198,6 @@ window.__ModuleLoader__.load({
       'settings.keywordPlaceholder': '关键词，例如 data_inspection_failed',
       'settings.keywordAdd': '添加关键词',
       'settings.keywordRemove': '删除关键词',
-      'settings.keywordLimitCount': '最多支持 100 个关键词。',
-      'settings.keywordLimitLength': '关键词列表最多 4000 个字符。',
       'settings.save': '保存',
       'settings.saving': '保存中…',
       'settings.saved': '已保存',
@@ -266,8 +261,6 @@ window.__ModuleLoader__.load({
       'settings.keywordPlaceholder': 'キーワード（例: data_inspection_failed）',
       'settings.keywordAdd': 'キーワードを追加',
       'settings.keywordRemove': 'キーワードを削除',
-      'settings.keywordLimitCount': 'キーワードは最大 100 個までです。',
-      'settings.keywordLimitLength': 'キーワード一覧は合計 4000 文字までです。',
       'settings.save': '保存',
       'settings.saving': '保存中…',
       'settings.saved': '保存しました',
@@ -331,8 +324,6 @@ window.__ModuleLoader__.load({
       'settings.keywordPlaceholder': 'Palabra clave, p. ej. data_inspection_failed',
       'settings.keywordAdd': 'Añadir palabra clave',
       'settings.keywordRemove': 'Eliminar palabra clave',
-      'settings.keywordLimitCount': 'Se admiten hasta 100 palabras clave.',
-      'settings.keywordLimitLength': 'La lista de palabras clave está limitada a 4000 caracteres.',
       'settings.save': 'Guardar',
       'settings.saving': 'Guardando…',
       'settings.saved': 'Guardado',
@@ -396,8 +387,6 @@ window.__ModuleLoader__.load({
       'settings.keywordPlaceholder': 'Mot-clé, p. ex. data_inspection_failed',
       'settings.keywordAdd': 'Ajouter un mot-clé',
       'settings.keywordRemove': 'Supprimer le mot-clé',
-      'settings.keywordLimitCount': 'Jusqu’à 100 mots-clés sont pris en charge.',
-      'settings.keywordLimitLength': 'La liste de mots-clés est limitée à 4000 caractères.',
       'settings.save': 'Enregistrer',
       'settings.saving': 'Enregistrement…',
       'settings.saved': 'Enregistré',
@@ -461,8 +450,6 @@ window.__ModuleLoader__.load({
       'settings.keywordPlaceholder': 'Schlüsselwort, z. B. data_inspection_failed',
       'settings.keywordAdd': 'Schlüsselwort hinzufügen',
       'settings.keywordRemove': 'Schlüsselwort entfernen',
-      'settings.keywordLimitCount': 'Es werden bis zu 100 Schlüsselwörter unterstützt.',
-      'settings.keywordLimitLength': 'Die Schlüsselwortliste ist auf 4000 Zeichen begrenzt.',
       'settings.save': 'Speichern',
       'settings.saving': 'Speichern…',
       'settings.saved': 'Gespeichert',
@@ -526,8 +513,6 @@ window.__ModuleLoader__.load({
       'settings.keywordPlaceholder': 'Ключевое слово, например data_inspection_failed',
       'settings.keywordAdd': 'Добавить ключевое слово',
       'settings.keywordRemove': 'Удалить ключевое слово',
-      'settings.keywordLimitCount': 'Поддерживается до 100 ключевых слов.',
-      'settings.keywordLimitLength': 'Длина списка ключевых слов ограничена 4000 символами.',
       'settings.save': 'Сохранить',
       'settings.saving': 'Сохранение…',
       'settings.saved': 'Сохранено',
@@ -591,8 +576,6 @@ window.__ModuleLoader__.load({
       'settings.keywordPlaceholder': 'Palavra-chave, p. ex. data_inspection_failed',
       'settings.keywordAdd': 'Adicionar palavra-chave',
       'settings.keywordRemove': 'Remover palavra-chave',
-      'settings.keywordLimitCount': 'Até 100 palavras-chave são suportadas.',
-      'settings.keywordLimitLength': 'A lista de palavras-chave é limitada a 4000 caracteres.',
       'settings.save': 'Salvar',
       'settings.saving': 'Salvando…',
       'settings.saved': 'Salvo',
@@ -1413,10 +1396,6 @@ window.__ModuleLoader__.load({
     const KEYWORD_RETRY_MAX_HELP_ID = 'dsh-mrr-setting-keywordRetryMax-help'
     const KEYWORD_LIST_LABEL_ID = 'dsh-mrr-setting-keywordRetryKeywords-label'
     const KEYWORD_LIST_HELP_ID = 'dsh-mrr-setting-keywordRetryKeywords-help'
-    const KEYWORD_LIST_ERROR_ID = 'dsh-mrr-setting-keywordRetryKeywords-error'
-    /** Host bounds shared with the keyword list parser (keep in sync with src/protocol.js). */
-    const MAX_KEYWORD_COUNT = 100
-    const MAX_KEYWORD_TEXT_LENGTH = 4000
     /** Host keyword separators; accepted in legacy values and pasted rows. */
     const KEYWORD_SEPARATOR = /[\n\r,，、;；]+/
 
@@ -1450,18 +1429,6 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Validate the Host's list bounds before writing. Without this check the
-     * Host would silently keep only the first 100 rows or 4000 characters and
-     * the editor would appear to lose the user's entries after saving.
-     */
-    function keywordListLimit(rows) {
-      const keywords = normalizeKeywordRows(rows)
-      if (keywords.length > MAX_KEYWORD_COUNT) return { keywords, error: 'count' }
-      if (keywords.join('\n').length > MAX_KEYWORD_TEXT_LENGTH) return { keywords, error: 'length' }
-      return { keywords, error: null }
-    }
-
-    /**
      * Bundle configuration card, following the same live-config pattern as
      * dsh-context: a volatile Config schema on the Host, a ConfigForm obtained
      * from configForms, and a root-scoped plugins.bundle.config contribution.
@@ -1483,7 +1450,6 @@ window.__ModuleLoader__.load({
       const [invalid, setInvalid] = React.useState(null)
       const [busyField, setBusyField] = React.useState(null)
       const [notice, setNotice] = React.useState(null)
-      const [keywordError, setKeywordError] = React.useState(null)
 
       const style = scopedStyle('style')
       const header = h('div', { key: 'head', className: 'dsh-mrr-settings-group' }, [
@@ -1573,13 +1539,7 @@ window.__ModuleLoader__.load({
       const commitKeywords = async (rowsOverride) => {
         if (busy || !writable) return
         const rows = Array.isArray(rowsOverride) ? rowsOverride : keywordRows()
-        const { keywords, error } = keywordListLimit(rows)
-        if (error !== null) {
-          setKeywordError(error)
-          return
-        }
-        setKeywordError(null)
-        const value = keywords.join('\n')
+        const value = normalizeKeywordRows(rows).join('\n')
         if (value === currentKeywordRows().join('\n')) {
           clearDraft(KEYWORD_FIELD)
           return
@@ -1592,7 +1552,6 @@ window.__ModuleLoader__.load({
           const base = Array.isArray(previous[KEYWORD_FIELD]) ? previous[KEYWORD_FIELD] : currentKeywordRows()
           return { ...previous, [KEYWORD_FIELD]: base.map((row, position) => position === index ? value : row) }
         })
-        if (keywordError !== null) setKeywordError(null)
         if (notice !== null) setNotice(null)
       }
       const addKeyword = () => {
@@ -1601,14 +1560,12 @@ window.__ModuleLoader__.load({
           const base = Array.isArray(previous[KEYWORD_FIELD]) ? previous[KEYWORD_FIELD] : currentKeywordRows()
           return { ...previous, [KEYWORD_FIELD]: [...base, ''] }
         })
-        if (keywordError !== null) setKeywordError(null)
         if (notice !== null) setNotice(null)
       }
       const removeKeyword = index => {
         if (busy || !writable) return
         const next = keywordRows().filter((_, position) => position !== index)
         setDrafts(previous => ({ ...previous, [KEYWORD_FIELD]: next }))
-        if (keywordError !== null) setKeywordError(null)
         if (notice !== null) setNotice(null)
         // A remove is a discrete change; persist it even if focus leaves the
         // list through an element that never fires a useful blur event.
@@ -1630,7 +1587,6 @@ window.__ModuleLoader__.load({
         } else if (event.key === 'Escape') {
           event.preventDefault()
           clearDraft(KEYWORD_FIELD)
-          if (keywordError !== null) setKeywordError(null)
         }
       }
       const onInputKeyDown = (key, event) => {
@@ -1755,17 +1711,13 @@ window.__ModuleLoader__.load({
               key: 'input',
               id: 'dsh-mrr-setting-' + KEYWORD_FIELD + '-' + index,
               className: 'dsh-mrr-keyword-input'
-                + (keywordError !== null ? ' dsh-mrr-input-invalid' : '')
                 + (disabled ? ' dsh-mrr-input-disabled' : ''),
               value: keyword,
               disabled,
               spellCheck: false,
               autoComplete: 'off',
               'aria-label': t('settings.keywordRetryKeywords') + ' ' + (index + 1),
-              'aria-describedby': keywordError !== null
-                ? KEYWORD_LIST_HELP_ID + ' ' + KEYWORD_LIST_ERROR_ID
-                : KEYWORD_LIST_HELP_ID,
-              'aria-invalid': keywordError !== null || undefined,
+              'aria-describedby': KEYWORD_LIST_HELP_ID,
               placeholder: t('settings.keywordPlaceholder'),
               'data-model-request-retry-setting': KEYWORD_FIELD,
               'data-model-request-retry-keyword': index,
@@ -1783,15 +1735,6 @@ window.__ModuleLoader__.load({
               onClick: () => removeKeyword(index),
             }),
           ]))),
-        keywordError !== null
-          ? h('p', {
-            key: 'error',
-            id: KEYWORD_LIST_ERROR_ID,
-            className: 'dsh-mrr-field-error',
-            role: 'alert',
-            children: t(keywordError === 'length' ? 'settings.keywordLimitLength' : 'settings.keywordLimitCount'),
-          })
-          : null,
       ])
 
       return h(React.Fragment, null, [

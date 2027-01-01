@@ -1,9 +1,20 @@
+## [3.4.0] - 2027-01-01
+
+### Removed
+
+- **Keyword lists no longer have artificial count or length caps.** The Host parser no longer stops at 100 keywords, `readKeywordRetry` no longer cuts the stored keyword text at 4000 characters, and the Client editor no longer validates, marks rows invalid, or shows limit alerts. `parseKeywordList` keeps every deduplicated entry and `readKeywordRetry` only trims the stored string. The exports `MAX_KEYWORD_COUNT` and `MAX_KEYWORD_TEXT_LENGTH`, the Client bound-check helper, the locale keys `settings.keywordLimitCount` / `settings.keywordLimitLength`, and the keyword-row invalid style were removed. Tests now save a pasted 101-keyword list as 101 rows and a 5000-character keyword verbatim; the contract asserts the old limits are absent.
+
+### Changed
+
+- Version 3.4.0; scoped stylesheet 42 rules (one dead keyword invalid rule removed). Keyword parsing and normalization behavior (trim, ignore blanks, split separators, collapse case-only duplicates, save newline-separated) is unchanged.
+
 ## [3.3.1] - 2027-01-01
 
 ### Changed
 
 - **Keyword list help no longer recites the Host's storage bounds.** The "Up to 100 keywords, 4000 characters total" sentence was implementation detail repeated on every settings view; the help now says only **One keyword per row. Matching ignores case.** (localized in all eight languages). The 100-keyword / 4000-character caps still apply and are still named in the inline alert that appears only when an edited list crosses one; the editor still refuses to write an over-limit list instead of letting the Host truncate it.
 - Version 3.3.1; no behavior, Host, or protocol changes beyond the shorter help copy and updated tests.
+
 ## [3.3.0] - 2027-01-01
 
 ### Added

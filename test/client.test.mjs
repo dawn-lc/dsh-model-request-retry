@@ -527,7 +527,6 @@ const keywordListOf = (tree) => collect(tree, (node) => node.props['data-model-r
 const keywordAddOf = (tree) => collect(tree, (node) => node.type === primitivesStub.Button && node.props['data-model-request-retry-keyword-add'] === '1')[0]
 const keywordRemoveOf = (tree, index) => collect(tree, (node) => node.type === primitivesStub.Button && node.props['data-model-request-retry-keyword-remove'] === index)[0]
 const keywordEmptyOf = (tree) => collect(tree, (node) => node.props['data-model-request-retry-keyword-empty'] === '1')[0]
-const keywordErrorOf = (tree) => collect(tree, (node) => node.props.id === 'dsh-mrr-setting-keywordRetryKeywords-error')[0]
 const keywordSectionOf = (tree) => collect(tree, (node) => node.props.className === 'dsh-mrr-settings-section')[0]
 
 function mountSettings(snapshotOverrides = {}, t = translate) {
@@ -873,7 +872,6 @@ assert.equal(keywordInputAt(kwTree, 0).props.value, 'BadWord')
 assert.equal(keywordInputAt(kwTree, 0).props.disabled, false)
 assert.equal(textOf(footOf(kwTree)), 'Saved')
 assert.equal(keywordsCase.getSnapshot().value.keywordRetryKeywords, 'BadWord')
-assert.equal(keywordErrorOf(kwTree), undefined)
 // Changing the number of keyword retries saves independently.
 inputOf(kwTree, 'keywordRetryMax').props.onChange({ target: { value: '4' } })
 kwTree = keywordsCase.render()
@@ -978,73 +976,41 @@ assert.deepEqual(blankCase.state.mutations[0], { op: 'set', path: ['keywordRetry
 assert.equal(keywordInputsOf(blankTree).length, 0)
 assert.ok(keywordEmptyOf(blankTree))
 
-// The Host keeps at most 100 keywords and 4000 characters. The editor checks
-// the same bounds before writing so entries are never silently dropped: the
-// over-limit list stays visible, every row is marked invalid with a described
-// error, and no write happens.
-const countCase = mountSettings()
-let countTree = countCase.render()
-keywordAddOf(countTree).props.onClick()
-countTree = countCase.render()
-keywordInputAt(countTree, 0).props.onChange({
-  target: { value: Array.from({ length: 101 }, (_, index) => 'k' + index).join(', ') },
-})
-countTree = countCase.render()
-keywordFieldOf(countTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
-countTree = countCase.render()
-assert.equal(countCase.state.mutations.length, 0)
-assert.equal(keywordInputsOf(countTree).length, 1)
-assert.ok(keywordInputAt(countTree, 0).props.value.includes('k100'))
-assert.equal(keywordInputAt(countTree, 0).props['aria-invalid'], true)
-assert.ok(keywordInputAt(countTree, 0).props.className.split(' ').includes('dsh-mrr-input-invalid'))
-assert.equal(keywordInputAt(countTree, 0).props['aria-describedby'], 'dsh-mrr-setting-keywordRetryKeywords-help dsh-mrr-setting-keywordRetryKeywords-error')
-const countError = keywordErrorOf(countTree)
-assert.ok(countError)
-assert.equal(countError.type, 'p')
-assert.equal(countError.props.role, 'alert')
-assert.equal(countError.props.className, 'dsh-mrr-field-error')
-assert.equal(textOf(countError), 'Up to 100 keywords are supported.')
-assert.match(textOf(footOf(countTree)), /Changes save automatically/)
-// Editing clears the error; the same 101 entries still fail on the next blur.
-keywordInputAt(countTree, 0).props.onChange({ target: { value: 'fine' } })
-countTree = countCase.render()
-assert.equal(keywordErrorOf(countTree), undefined)
-assert.equal(keywordInputAt(countTree, 0).props['aria-invalid'], undefined)
-keywordInputAt(countTree, 0).props.onChange({
-  target: { value: Array.from({ length: 101 }, (_, index) => 'k' + index).join('\n') },
-})
-countTree = countCase.render()
-keywordFieldOf(countTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
-countTree = countCase.render()
-assert.equal(countCase.state.mutations.length, 0)
-assert.ok(keywordErrorOf(countTree))
-// Escape clears the over-limit draft and its error.
-keywordFieldOf(countTree).props.onKeyDown({ key: 'Escape', target: { tagName: 'INPUT' }, preventDefault() {} })
-countTree = countCase.render()
-assert.equal(keywordErrorOf(countTree), undefined)
-assert.equal(keywordInputsOf(countTree).length, 0)
-
-const lengthCase = mountSettings()
-let lengthTree = lengthCase.render()
-keywordAddOf(lengthTree).props.onClick()
-lengthTree = lengthCase.render()
-keywordInputAt(lengthTree, 0).props.onChange({ target: { value: 'x'.repeat(4001) } })
-lengthTree = lengthCase.render()
-keywordFieldOf(lengthTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
-lengthTree = lengthCase.render()
-assert.equal(lengthCase.state.mutations.length, 0)
-assert.equal(keywordInputAt(lengthTree, 0).props.value.length, 4001)
-assert.equal(textOf(keywordErrorOf(lengthTree)), 'The keyword list is limited to 4000 characters.')
-// Exactly 4000 characters is accepted and saved.
-keywordInputAt(lengthTree, 0).props.onChange({ target: { value: 'y'.repeat(4000) } })
-lengthTree = lengthCase.render()
-keywordFieldOf(lengthTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+// There is no plugin-added count or length cap. A pasted 101-keyword list is
+// saved intact as 101 rows, and a 5000-character keyword is saved verbatim;
+// the editor does not reject or truncate either.
+const largeListCase = mountSettings()
+let largeListTree = largeListCase.render()
+keywordAddOf(largeListTree).props.onClick()
+largeListTree = largeListCase.render()
+const pastedKeywords = Array.from({ length: 101 }, (_, index) => "k" + index)
+keywordInputAt(largeListTree, 0).props.onChange({ target: { value: pastedKeywords.join(", ") } })
+largeListTree = largeListCase.render()
+keywordFieldOf(largeListTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
 await flush()
-lengthTree = lengthCase.render()
-assert.equal(lengthCase.state.mutations.length, 1)
-assert.equal(lengthCase.state.mutations[0].value.length, 4000)
-assert.equal(keywordErrorOf(lengthTree), undefined)
-assert.equal(textOf(footOf(lengthTree)), 'Saved')
+largeListTree = largeListCase.render()
+assert.equal(largeListCase.state.mutations.length, 1)
+assert.deepEqual(largeListCase.state.mutations[0], {
+  op: "set", path: ["keywordRetryKeywords"], value: pastedKeywords.join("\n"),
+})
+assert.equal(keywordInputsOf(largeListTree).length, 101)
+assert.deepEqual(keywordInputsOf(largeListTree).map((node) => node.props.value), pastedKeywords)
+assert.ok(keywordInputsOf(largeListTree).every((node) => node.props["aria-invalid"] === undefined))
+assert.match(textOf(footOf(largeListTree)), /^Saved$/)
+const longKeyword = "x".repeat(5000)
+const longKeywordCase = mountSettings()
+let longKeywordTree = longKeywordCase.render()
+keywordAddOf(longKeywordTree).props.onClick()
+longKeywordTree = longKeywordCase.render()
+keywordInputAt(longKeywordTree, 0).props.onChange({ target: { value: longKeyword } })
+longKeywordTree = longKeywordCase.render()
+keywordFieldOf(longKeywordTree).props.onBlur({ relatedTarget: null, currentTarget: { contains: () => false } })
+await flush()
+longKeywordTree = longKeywordCase.render()
+assert.equal(longKeywordCase.state.mutations.length, 1)
+assert.equal(longKeywordCase.state.mutations[0].value, longKeyword)
+assert.equal(keywordInputAt(longKeywordTree, 0).props.value, longKeyword)
+assert.equal(textOf(footOf(longKeywordTree)), "Saved")
 
 // A read-only card disables every keyword Input, the Add button, and each
 // remove button, and never writes.
@@ -1292,7 +1258,6 @@ for (const [locale, dict] of Object.entries(dictionaries)) {
     'settings.keywordSectionTitle', 'settings.keywordSectionNote',
     'settings.keywordRetryMaxHelp', 'settings.keywordRetryKeywordsHelp',
     'settings.keywordRetryKeywordsEmpty', 'settings.keywordPlaceholder', 'settings.keywordAdd', 'settings.keywordRemove',
-    'settings.keywordLimitCount', 'settings.keywordLimitLength',
   ]) {
     assert.ok(typeof dict[key] === 'string' && dict[key].length > 0, locale + ' translates ' + key)
   }

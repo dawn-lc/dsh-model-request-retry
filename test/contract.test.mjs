@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { loadClient, mountClient } from './support/client-harness.mjs'
 import { Config } from '../plugin/src/config.js'
-import { MAX_KEYWORD_COUNT, MAX_KEYWORD_TEXT_LENGTH } from '../plugin/src/protocol.js'
+import * as protocol from '../plugin/src/protocol.js'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pluginDir = path.join(repoRoot, 'plugin')
@@ -13,7 +13,7 @@ const pluginDir = path.join(repoRoot, 'plugin')
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-model-request-retry')
-assert.equal(manifest.version, '3.3.1')
+assert.equal(manifest.version, '3.4.0')
 assert.equal(manifest.engines?.dsh, '^0.4.0-rc.1')
 assert.equal(manifest.private, undefined)
 assert.equal(manifest.license, 'SEE LICENSE IN LICENSE')
@@ -61,7 +61,7 @@ assert.ok(manifest.files.includes('LICENSE'))
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
-assert.equal(rootManifest.version, '3.3.1')
+assert.equal(rootManifest.version, '3.4.0')
 assert.equal(rootManifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
@@ -152,10 +152,10 @@ assert.notEqual(definition.kind, 'turn-error')
 const clientSource = fs.readFileSync(path.join(pluginDir, 'client.js'), 'utf8')
 const hostSource = fs.readFileSync(path.join(pluginDir, 'index.js'), 'utf8')
 const protocolSource = fs.readFileSync(path.join(pluginDir, 'src', 'protocol.js'), 'utf8')
-assert.equal(MAX_KEYWORD_COUNT, 100)
-assert.equal(MAX_KEYWORD_TEXT_LENGTH, 4000)
-assert.ok(clientSource.includes('const MAX_KEYWORD_COUNT = ' + MAX_KEYWORD_COUNT), 'the editor uses the Host keyword-count bound')
-assert.ok(clientSource.includes('const MAX_KEYWORD_TEXT_LENGTH = ' + MAX_KEYWORD_TEXT_LENGTH), 'the editor uses the Host keyword-length bound')
+assert.equal(protocol.MAX_KEYWORD_COUNT, undefined, 'the protocol imposes no keyword-count cap')
+assert.equal(protocol.MAX_KEYWORD_TEXT_LENGTH, undefined, 'the protocol imposes no keyword-length cap')
+assert.ok(!clientSource.includes('keywordLimitCount'), 'the editor has no keyword-count limit copy')
+assert.ok(!clientSource.includes('keywordLimitLength'), 'the editor has no keyword-length limit copy')
 const noWaiting = protocolSource.match(/export const NO_WAITING_TEXT = '([^']+)'/)?.[1]
 assert.equal(noWaiting, 'No failed model request is waiting for retry.')
 assert.ok(clientSource.includes(noWaiting), 'Client maps the Host text')
@@ -353,7 +353,6 @@ for (const selector of ['.dsh-mrr-help', '.dsh-mrr-keyword-empty']) {
 const keywordInputRule = declarationsOf('.dsh-mrr-keyword-input')
 assert.deepEqual([...keywordInputRule.keys()].sort(), ['flex', 'min-width'])
 assert.equal(keywordInputRule.get('flex'), '1 1 auto')
-assert.equal(declarationsOf('.dsh-mrr-keyword-input.dsh-mrr-input-invalid').get('border-color'), 'var(--dsw-alias-state-error-primary)')
 assert.equal(declarationsOf('.dsh-mrr-keyword-input.dsh-mrr-input-disabled').get('opacity'), '.5')
 assert.equal(declarationsOf('.dsh-mrr-field-head .dsh-mrr-label').get('flex'), '1 1 auto')
 const invalidRule = declarationsOf('.dsh-mrr-row .dsh-mrr-input.dsh-mrr-input-invalid')

@@ -30,11 +30,9 @@ export const KEYWORD_RETRY_POLICY_KEY = 'model-request-retry:keyword'
 /** Failure code recorded on keyword-triggered retry events. */
 export const KEYWORD_RETRY_FAILURE_CODE = 'KEYWORD_MATCH'
 
-/** Keyword retry defaults and bounds. Empty keywords disable the feature. */
+/** Keyword retry defaults. Empty keywords disable the feature. */
 export const DEFAULT_KEYWORD_RETRY_MAX = 1
 export const MAX_KEYWORD_RETRY = 10
-export const MAX_KEYWORD_COUNT = 100
-export const MAX_KEYWORD_TEXT_LENGTH = 4000
 
 /** Global slash command that settles the waiter from the conversation button. */
 export const COMMAND_NAME = 'retry-model'
@@ -131,8 +129,8 @@ export function readAutoRetry(config) {
  * Split the configured keyword text into a clean, deduplicated list.
  *
  * Entries may be separated by ASCII or full-width commas, semicolons, or line
- * breaks. Surrounding whitespace is removed, inner spaces are kept, case-only
- * duplicates collapse onto the first spelling, and the list is bounded.
+ * breaks. Surrounding whitespace is removed, inner spaces are kept, and
+ * case-only duplicates collapse onto the first spelling.
  * @param raw - raw keyword string (or an array of strings).
  * @returns the keywords in configuration order.
  */
@@ -151,7 +149,6 @@ export function parseKeywordList(raw) {
     if (seen.has(folded)) continue
     seen.add(folded)
     keywords.push(keyword)
-    if (keywords.length >= MAX_KEYWORD_COUNT) break
   }
   return keywords
 }
@@ -161,7 +158,7 @@ export function parseKeywordList(raw) {
  *
  * Missing or mistyped values keep the defaults. A maximum of 0 disables
  * keyword retries. Keywords accept a string or an array; the stored text is
- * trimmed and bounded so a bad config cannot grow the config row without limit.
+ * trimmed without truncating the list.
  * @param config - raw plugin row config, if any.
  * @returns validated keyword-retry settings and the stored keyword text.
  */
@@ -179,7 +176,7 @@ export function readKeywordRetry(config) {
     : typeof rawKeywords === 'string'
       ? rawKeywords
       : ''
-  const raw = text.trim().slice(0, MAX_KEYWORD_TEXT_LENGTH)
+  const raw = text.trim()
   return { maxRetries, keywords: parseKeywordList(raw), raw }
 }
 
