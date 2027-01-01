@@ -7,7 +7,7 @@
 | 字段 | 值 |
 |---|---|
 | 名称 | `dsh-model-request-retry` |
-| 版本 | `3.1.3` |
+| 版本 | `3.2.0` |
 | DSH | `^0.4.0-rc.1` |
 | 分发方式 | npm [`dsh-model-request-retry`](https://www.npmjs.com/package/dsh-model-request-retry) |
 | 许可 | 原创部分为 [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可）；图标另含 ISC 与 MIT 部分 |
@@ -34,12 +34,13 @@ Host 半部分（`index.js`）在 DSH 0.4 监听 `agent/request-finish`，在 DS
 - **为排查问题显示实际发出的请求。** 安排关键词重试时（成功响应或失败请求皆然），该条 `llm/retry` 事件还会携带 `keyword`（命中的关键词，保留配置里的写法）和 `request`：DSH 为产生命中正文的那次尝试构建的规范请求。Host 在 `agent/assistant-stream` 的 `start` 帧到达时 —— 此时 `buildRequest()` 已记录请求头、追加 developer 消息并派生边界消息 —— 从会话读取 `session.requestHeader()`（`config`、`adapterDefaults`、`tools`）、`session.deriveMessages()`、`session.toolHistory()` 和 `session.id`。这正是传给 provider adapter 的对象 `{ ...config, messages, toolHistory, tools?, sessionId }`（不含中止信号）。快照持有会话自己的冻结值，只有关键词真正触发重试时才序列化；不截断、不采样，请求再大也完整保留。失败尝试在 `agent/assistant-stream` 的 `end` 帧（`outcome.eventType === 'assistant/attempt'`，该帧早于 `agent/request-finish` 到达）时把 start 帧捕获的快照转入 `failedSnapshots`，由失败处理器取用；每个读取方法独立容错，某个字段读不到时仅省略该字段并在 `request.unavailable` 中列出，全部读不到才不带 `request`。重试仍会进行。其他重试策略（`auto`）从不记录请求。
 - Client 注册第二个 Conversation Definition（kind `model-request-retry-request`），只匹配带关键词 policyKey 且含 `request` 字段的 `llm/retry` 事件。每次这样的重试都会得到一行 **实际发送给模型的内容**：命中关键词、重试序号、消息数/工具数，以及用 DSH 原生 `DisclosureRow` 与 `CodeBlock`（带复制按钮）渲染的完整请求 JSON。该行默认折叠（标题仍显示命中关键词、重试序号、消息数/工具数），点击展开后显示完整 JSON，可再次收起；刷新、重开或 fork 后会从持久化的会话日志重建。由于快照保存在会话日志里，触发一次关键词重试会把请求的完整大小写入该会话；只有关键词真正触发重试时才会产生这份开销。
 - **手动失败行也显示本次失败请求。** `handleFailure` 在 `shouldHold` 通过后把该次失败尝试的请求快照存入内存 `requestSnapshots`（键 `agentId:turn`，最多 64 条，同一 turn 的新失败覆盖，agent 销毁或插件卸载时清除；不写入会话日志）。Host 通过可选的 `connection` 服务注册只读本机路由 `GET /api/local/dsh-model-request-retry/request?sessionId=…&turn=…`（走 DSH 已认证的 owner-only fetch 通道，只按精确 `sessionId` 与十进制 `turn` 查询；`connection` 不存在时不注册）。Client 的失败行挂载后探测一次该路由：只有拿到快照才在失败卡片下方渲染默认折叠的 `DisclosureRow` **实际发送给模型的内容（本次失败请求）**（标题含消息数/工具数），展开后以 `CodeBlock` 显示完整不截断的 JSON 并可复制；拿不到快照（旧失败行、Host 重启、本轮已释放、路由缺失）则不渲染任何请求面板，失败行保持原样。失败卡片用 `flex-wrap:wrap`，请求面板 `flex:1 1 100%` 独占下一行；失败通知本身用 `flex:1 1 0`（零基准）而不是 `flex:1 1 auto`，所以即使有请求面板，重试与放弃仍留在第一行的同一右侧槽位，不会把放弃挤到下一行。因此未命中关键词的 `PI_AI_ERROR` 等失败也能在仍持有快照时查看实际请求，但该快照只在 Host 内存中，重启后不可用；关键词重试行的快照则是持久化的。
+- **未保留尝试的已输出内容也会保留供排查。** 凡是未被提交为普通 `assistant/message` 的尝试——失败请求、之后被自动重试的失败尝试、被中止的尝试，以及被关键词重试丢弃的成功响应——DSH 都会结算为持久的 `assistant/attempt` 事件，其紧凑 `stream` 保存了完整输出。Client 注册第三个 Conversation Definition（kind `model-request-retry-output`），直接读取该持久流，为每个输出了推理、可见文本或工具调用参数的尝试渲染一行默认折叠的 `DisclosureRow`：标题按状态显示 **已输出内容（请求失败前）**（错误结束）或 **已输出内容（本次请求未保留）**，并带推理/文本字符数与工具调用数；展开后通过原生 `CodeBlock`（可复制）显示完整输出，不截断、不采样。已完成的块以权威的 `block-end` 内容为准且不重复累加 delta，未完成的块保留已收集的 delta，损坏记录被跳过而不影响其余内容。该行从会话日志重建，刷新、重开、fork 后仍在，并且**在之后手动或自动重试成功后依然保留**；由于内容本来就在 `assistant/attempt` 中，Host 不把它复制到其他事件，也不额外占用内存。任何产生过输出的未提交尝试都会显示该行，包括只由内置重试策略处理、未进入本插件关键词/手动路径的失败。
 - 同一 step 的关键词重试链共用一个 `retryId`，成功命中与失败命中共享同一条链与次数预算。失败但未命中关键词的尝试会保留这条链（不重置序号），因此同一 step 之后若再次命中关键词会继续递增 `retry`，不会重复已记录的重试序号。
 - `keywordRetryMax` 次关键词重试用尽后：成功响应会被接受（并清空该链）；失败请求则按普通失败路径继续（`autoRetryMax` / 手动行），链状态保留以避免后续命中时重复序号。成功且未命中关键词的响应会清空本 step 的关键词链。`keywordRetryKeywords` 为空或 `keywordRetryMax` 为 `0` 时完全关闭关键词重试。下游（例如内置策略）返回的 `retry` 决策优先，且不计入关键词重试次数。
 
 `/retry-model` 命令负责把 Client 行接到 Host。没有打开的 step 时，它用 `Agent.followup()` 发一条简短用户消息，从现有历史开新 turn。子会话已经不在运行时返回明确错误。
 
-Client 半部分（`client.js`）在 `conversation.chat.node` 下注册两个 Conversation Definition 及其渲染器：按 turn 键控的失败行（key `model-request-retry`，失败信息来自持久的 `assistant/attempt` 流和 `turn/end.reason.error`），以及关键词请求面板（key `model-request-retry-request`，读取关键词策略 `llm/retry` 事件上的 `request` 与 `keyword` 字段）。不新增 Session 事件类型。八种语言的运行时字典也在这个文件里。
+Client 半部分（`client.js`）在 `conversation.chat.node` 下注册三个 Conversation Definition 及其渲染器：按 turn 键控的失败行（key `model-request-retry`，失败信息来自持久的 `assistant/attempt` 流和 `turn/end.reason.error`），关键词请求面板（key `model-request-retry-request`，读取关键词策略 `llm/retry` 事件上的 `request` 与 `keyword` 字段），以及未提交尝试的已输出内容行（key `model-request-retry-output`，直接读取 `assistant/attempt` 流）。不新增 Session 事件类型。八种语言的运行时字典也在这个文件里。
 
 ## 设置卡片
 
@@ -79,7 +80,7 @@ Client 半部分（`client.js`）在 `conversation.chat.node` 下注册两个 Co
 | `index.js` | Host：有限自动重试、关键词触发重试（含实际请求快照）、失败等待、`/retry-model`、Config 导出 |
 | `src/protocol.js` | 纯函数：超时、自动重试分类、关键词解析与匹配、命令解析、是否挂起、稳定文案 |
 | `src/config.js` | Config schema 与 Standard Schema 回退 |
-| `client.js` | Conversation Definition（失败行与关键词请求面板）、行渲染（失败行探测本机请求快照路由）、设置卡片、locale 字典 |
+| `client.js` | Conversation Definition（失败行、关键词请求面板与未提交尝试输出行）、行渲染（失败行探测本机请求快照路由）、设置卡片、locale 字典 |
 | `cordis.patch.yml` | 插入 Host 行和默认配置 |
 | `locale/*.json` | Plugin Manager 标题、描述、详情页路径 |
 | `icon.svg` | 圆角蓝渐变底衬，白色 Lucide 重试箭头与青色 Tabler 闪电 |
@@ -97,7 +98,7 @@ npm test
 npm run check
 ```
 
-测试覆盖 protocol 辅助函数（含关键词列表解析与匹配）、自动重试分类与生命周期、关键词触发重试（流式正文累积、大小写不敏感匹配、重试上限链、官方重试事件、跳过推理文本、清理，以及实际请求快照——包括超大请求与读不到会话状态的情况）、Host 等待生命周期、Client Definition 与渲染（含请求面板默认折叠、展开后完整不截断 JSON、再次收起与多语言）、设置卡片的原生 `Input` 组件树与自动保存行为（失焦与 Enter、Esc、范围校验、关键词文本保存与清空、写入被拒绝、只读、加载与不可用状态）、locale/清单契约，以及样式契约：证明客户端 require 共享原语、不渲染自绘原生控件或内联样式，且只携带一段作用域 `dsh-mrr-*` 布局样式——类名与布局/状态属性均在白名单内、只使用 DSW token、无硬编码颜色、无控件皮肤、无伪类/伪元素选择器。没有测试依赖。
+测试覆盖 protocol 辅助函数（含关键词列表解析与匹配）、自动重试分类与生命周期、关键词触发重试（流式正文累积、大小写不敏感匹配、重试上限链、官方重试事件、跳过推理文本、清理，以及实际请求快照——包括超大请求与读不到会话状态的情况）、Host 等待生命周期、Client Definition 与渲染（含请求面板默认折叠、展开后完整不截断 JSON、再次收起与多语言；以及未提交尝试输出行从持久流的提取、block-end 与 delta 处理、损坏记录、30 万字符输出和默认折叠/展开）、设置卡片的原生 `Input` 组件树与自动保存行为（失焦与 Enter、Esc、范围校验、关键词文本保存与清空、写入被拒绝、只读、加载与不可用状态）、locale/清单契约，以及样式契约：证明客户端 require 共享原语、不渲染自绘原生控件或内联样式，且只携带一段作用域 `dsh-mrr-*` 布局样式——类名与布局/状态属性均在白名单内、只使用 DSW token、无硬编码颜色、无控件皮肤、无伪类/伪元素选择器。没有测试依赖。
 
 ## 限制
 

@@ -981,8 +981,12 @@ const requestDefinition = rendered.definitionByKind['model-request-retry-request
 assert.ok(requestDefinition, 'the keyword request row registers its own Definition')
 assert.equal(requestDefinition.kind, 'model-request-retry-request')
 assert.equal(requestDefinition.target, 'chat')
-assert.equal(rendered.definitions.length, 2)
+assert.equal(rendered.definitions.length, 3)
 assert.equal(rendered.definitions[0].kind, 'model-request-retry')
+const outputDefinition = rendered.definitionByKind['model-request-retry-output']
+assert.ok(outputDefinition, 'the failed-attempt output row registers its own Definition')
+assert.equal(outputDefinition.kind, 'model-request-retry-output')
+assert.equal(outputDefinition.target, 'chat')
 const requestSlot = rendered.chatNodes['model-request-retry-request']
 assert.ok(requestSlot, 'the keyword request row registers under its own kind')
 assert.equal(requestSlot.options.name, 'conversation.chat.node')
@@ -991,6 +995,13 @@ assert.equal(requestSlot.options.locale, 'model-request-retry')
 assert.equal(typeof requestSlot.component, 'function')
 assert.equal(requestSlot.options.inject, undefined, 'the request row needs no Host command bridge')
 assert.equal(captured.slot.component === requestSlot.component, false, 'the failure row stays the first renderer')
+const outputSlot = rendered.chatNodes['model-request-retry-output']
+assert.ok(outputSlot, 'the failed-attempt output row registers under its own kind')
+assert.equal(outputSlot.options.name, 'conversation.chat.node')
+assert.equal(outputSlot.options.key, 'model-request-retry-output')
+assert.equal(outputSlot.options.locale, 'model-request-retry')
+assert.equal(typeof outputSlot.component, 'function')
+assert.equal(outputSlot.options.inject, undefined, 'the output row needs no Host command bridge')
 
 const sampleRequest = {
   provider: 'scnet',
@@ -1340,6 +1351,194 @@ const throwingPlugin = loadClient(renderReact, primitivesStub, async () => { thr
 const throwingRendered = mountClient(throwingPlugin)
 assert.equal(await throwingRendered.slot.options.inject('s').loadRequest(1), null, 'a rejected fetch yields null')
 
+// --- Durable output of uncommitted attempts ---------------------------------
+// DSH settles every attempt that is not committed as a normal assistant
+// message as `assistant/attempt` with its full compact stream. That includes
+// failures held for retry, failed attempts later retried automatically, and
+// successful responses discarded by a keyword retry. A dedicated Definition
+// turns each such attempt's already-emitted content into a durable row, so it
+// survives reload/fork and stays visible after a later retry succeeds.
+const emittedStream = [
+  { type: 'chunk', time: 1, chunk: { type: 'block-start', index: 0, blockType: 'reasoning' } },
+  { type: 'reasoning-chunks', time0: 2, index: 0, dt: [1], texts: ['思考', '过程'] },
+  { type: 'chunk', time: 4, chunk: { type: 'block-end', index: 0, block: { type: 'reasoning', text: '思考过程' } } },
+  { type: 'chunk', time: 5, chunk: { type: 'block-start', index: 1, blockType: 'text' } },
+  { type: 'text-chunks', time0: 6, index: 1, dt: [1], texts: ['可见', '回复'] },
+  { type: 'chunk', time: 8, chunk: { type: 'block-end', index: 1, block: { type: 'text', text: '可见回复' } } },
+  { type: 'chunk', time: 9, chunk: { type: 'block-start', index: 2, blockType: 'tool-call' } },
+  { type: 'tool-call-chunks', time0: 10, index: 2, id: 'call_9', name: 'search', dt: [1], args: ['{"q":', '"abc"}'] },
+  { type: 'chunk', time: 12, chunk: { type: 'finish', reason: { kind: 'error', failure: { message: 'Output data may contain inappropriate content.', code: 'PI_AI_ERROR' } } } },
+]
+const emittedParts = [
+  { type: 'reasoning', text: '思考过程' },
+  { type: 'text', text: '可见回复' },
+  { type: 'tool-call', id: 'call_9', name: 'search', arguments: '{"q":"abc"}' },
+]
+const emittedAttemptEvent = { type: 'assistant/attempt', seq: 70, time: 70, data: { turn: 1, step: 1, stream: emittedStream } }
+function outputViewFor(event) {
+  const match = outputDefinition.match(event)
+  assert.notEqual(match, null)
+  assert.equal(match.role, 'start')
+  const state = outputDefinition.start({}, { event, location: { kind: 'step' } })
+  return outputDefinition.buildViewNode({
+    key: 'output:' + String(event.seq),
+    id: match.id,
+    state,
+    start: { event, location: { kind: 'step' } },
+    matches: [{ event, location: { kind: 'step' } }],
+  })
+}
+const emittedOutputView = outputViewFor(emittedAttemptEvent)
+assert.equal(emittedOutputView.kind, 'model-request-retry-output')
+assert.equal(emittedOutputView.target, 'chat')
+assert.equal(emittedOutputView.anchorSeq, 70)
+assert.equal(emittedOutputView.visibility, 'visible')
+assert.equal(emittedOutputView.groupTree, 'turn')
+assert.equal(emittedOutputView.data.failed, true)
+assert.equal(emittedOutputView.data.turn, 1)
+assert.equal(emittedOutputView.data.step, 1)
+same(emittedOutputView.data.output, { parts: emittedParts }, 'all emitted blocks are extracted once, in order')
+
+// Attempts without emitted content add no row, and other event types never
+// create one. Output rows do not depend on retry events at all.
+assert.equal(outputViewFor(attempt(10, { message: 'upstream 500', code: 'SERVER' })), null, 'no output means no node')
+assert.equal(outputViewFor(attempt(11, 'aborted')), null, 'an aborted attempt with no output adds no node')
+assert.equal(outputDefinition.match(retryEvent), null, 'llm/retry events do not create output rows')
+assert.equal(outputDefinition.match({ type: 'assistant/message', seq: 12, time: 12, data: { turn: 1, step: 1 } }), null)
+assert.equal(outputDefinition.match({ type: 'assistant/attempt', seq: 13, time: 13, data: null }), null)
+assert.equal(outputDefinition.match(null), null)
+
+// A successful response discarded by a keyword retry has finish reason stop
+// (not error); it still gets a row because its stream was not committed.
+const discardedStream = [
+  { type: 'chunk', chunk: { type: 'text-delta', index: 0, text: 'response body' } },
+  { type: 'chunk', chunk: { type: 'finish', reason: { kind: 'stop' } } },
+]
+const discardedAttemptEvent = { type: 'assistant/attempt', seq: 71, time: 71, data: { turn: 2, step: 3, stream: discardedStream } }
+const discardedOutputView = outputViewFor(discardedAttemptEvent)
+assert.equal(discardedOutputView.data.failed, false, 'a stop finish is not a failure but is still uncommitted')
+same(discardedOutputView.data.output, { parts: [{ type: 'text', text: 'response body' }] })
+
+// Malformed records are ignored; block-end supplies completed blocks when no
+// deltas arrived; empty output never creates a panel.
+const malformedStream = [
+  null,
+  7,
+  { type: 'text-chunks', index: 0, texts: ['保留', 9] },
+  { type: 'reasoning-chunks', index: 0, texts: ['冲突'] },
+  { type: 'chunk', chunk: { type: 'block-end', index: 1, block: { type: 'text', text: '兜底' } } },
+  { type: 'chunk', chunk: { type: 'tool-call-delta', index: 2, id: 'call_x', name: 'noop', argumentsDelta: '' } },
+  { type: 'chunk', chunk: { type: 'finish', reason: { kind: 'error', failure: { message: 'boom', code: 'SERVER' } } } },
+]
+const malformedOutputView = outputViewFor({ type: 'assistant/attempt', seq: 72, time: 72, data: { turn: 1, step: 1, stream: malformedStream } })
+same(malformedOutputView.data.output, {
+  parts: [
+    { type: 'text', text: '保留' },
+    { type: 'text', text: '兜底' },
+    { type: 'tool-call', id: 'call_x', name: 'noop', arguments: '' },
+  ],
+}, 'malformed records never crash or hide the remaining output')
+const blockEndToolOutputView = outputViewFor({
+  type: 'assistant/attempt', seq: 73, time: 73,
+  data: {
+    turn: 1,
+    step: 1,
+    stream: [
+      { type: 'chunk', chunk: { type: 'block-end', index: 0, block: { type: 'tool-call', id: 'call_end', name: 'done', arguments: '{"ok":true}' } } },
+      { type: 'chunk', chunk: { type: 'finish', reason: { kind: 'error', failure: { message: 'boom', code: 'SERVER' } } } },
+    ],
+  },
+})
+same(blockEndToolOutputView.data.output, { parts: [{ type: 'tool-call', id: 'call_end', name: 'done', arguments: '{"ok":true}' }] })
+
+// Huge emitted output is retained verbatim; nothing is sampled or shortened.
+const hugeEmitted = 'BEGIN-' + 'r'.repeat(300_000) + '-END'
+const hugeOutputView = outputViewFor({
+  type: 'assistant/attempt', seq: 74, time: 74,
+  data: {
+    turn: 1,
+    step: 1,
+    stream: [
+      { type: 'reasoning-chunks', time0: 1, index: 0, dt: [1], texts: [hugeEmitted] },
+      { type: 'chunk', chunk: { type: 'finish', reason: { kind: 'error', failure: { message: 'boom', code: 'SERVER' } } } },
+    ],
+  },
+})
+assert.equal(hugeOutputView.data.output.parts[0].text, hugeEmitted)
+
+// --- Output row rendering ---------------------------------------------------
+const OutputRow = outputSlot.component
+function renderOutputRow({ open = false, data = emittedOutputView.data, t = translate, visibility = 'visible' } = {}) {
+  hookState.index = 0
+  hookState.values = [open]
+  return OutputRow({ node: { visibility, data }, t })
+}
+const outputCollapsed = renderOutputRow()
+assert.equal(outputCollapsed.type, 'div')
+assert.equal(outputCollapsed.props.className, 'dsh-mrr-output')
+const outputStyle = outputCollapsed.children.flat(Infinity)[0]
+assert.equal(outputStyle.type, 'style', 'the output row carries the scoped sheet')
+for (const rule of ['.dsh-mrr-output{', '.dsh-mrr-output-disclosure{', '.dsh-mrr-output-icon{', '.dsh-mrr-output-code{']) {
+  assert.ok(outputStyle.children.includes(rule), 'output stylesheet includes ' + rule)
+}
+const outputCollapsedDisclosure = collect(outputCollapsed, (node) => node.type === primitivesStub.DisclosureRow)[0]
+assert.match(outputCollapsedDisclosure.props.title, /Content already emitted \(before this request failed\)/)
+assert.match(outputCollapsedDisclosure.props.title, /Reasoning: 4 chars/)
+assert.match(outputCollapsedDisclosure.props.title, /Output text: 4 chars/)
+assert.match(outputCollapsedDisclosure.props.title, /Tool calls: 1/)
+assert.match(outputCollapsedDisclosure.props.title, /Show emitted content/)
+assert.equal(outputCollapsedDisclosure.props.open, false, 'emitted output starts collapsed')
+assert.equal(outputCollapsedDisclosure.props.expandable, true)
+assert.equal(outputCollapsedDisclosure.props.expandOnRowClick, true)
+assert.equal(outputCollapsedDisclosure.props.className, 'dsh-mrr-output-disclosure')
+assert.equal(collect(outputCollapsed, (node) => node.type === primitivesStub.CodeBlock).length, 0)
+outputCollapsedDisclosure.props.onToggle()
+assert.equal(hookState.values[0], true, 'opening toggles the output disclosure state')
+hookState.index = 0
+const outputOpened = renderOutputRow({ open: true })
+const outputOpenedDisclosure = collect(outputOpened, (node) => node.type === primitivesStub.DisclosureRow)[0]
+assert.match(outputOpenedDisclosure.props.title, /Hide emitted content/)
+const outputCodes = collect(outputOpened, (node) => node.type === primitivesStub.CodeBlock)
+assert.equal(outputCodes.length, 1)
+assert.equal(outputCodes[0].props.code, '[Reasoning · 4 chars]\n思考过程\n\n[Output text · 4 chars]\n可见回复\n\n[Tool calls 1: search (call_9)]\n{"q":"abc"}', 'emitted content renders verbatim with section labels')
+assert.equal(outputCodes[0].props.lang, 'text')
+assert.equal(outputCodes[0].props.copyLabel, 'Copy')
+assert.equal(outputCodes[0].props.copiedLabel, 'Copied')
+assert.equal(outputCodes[0].props.className, 'dsh-mrr-output-code')
+assert.ok(outputOpenedDisclosure.children.flat(Infinity).includes(outputCodes[0]))
+
+// A discarded response (stop, not failed) uses the neutral title.
+const discardedOutputCollapsed = renderOutputRow({ data: discardedOutputView.data })
+const discardedDisclosure = collect(discardedOutputCollapsed, (node) => node.type === primitivesStub.DisclosureRow)[0]
+assert.match(discardedDisclosure.props.title, /Content already emitted \(this request was not kept\)/)
+assert.match(discardedDisclosure.props.title, /Reasoning: 0 chars/)
+assert.match(discardedDisclosure.props.title, /Output text: 13 chars/)
+assert.match(discardedDisclosure.props.title, /Tool calls: 0/)
+
+// Huge output opens complete; hidden and output-less nodes render nothing.
+hookState.index = 0
+hookState.values = [true]
+const hugeOutputOpened = renderOutputRow({ open: true, data: hugeOutputView.data })
+const hugeOutputCode = collect(hugeOutputOpened, (node) => node.type === primitivesStub.CodeBlock)[0]
+assert.equal(hugeOutputCode.props.code, '[Reasoning · ' + hugeEmitted.length + ' chars]\n' + hugeEmitted)
+assert.equal(renderOutputRow({ visibility: 'hidden' }), null)
+assert.equal(renderOutputRow({ data: { output: null } }), null)
+assert.equal(renderOutputRow({ data: {} }), null)
+
+// Output rows speak the active locale.
+const zhOutputCollapsed = renderOutputRow({ t: zh })
+const zhOutputDisclosure = collect(zhOutputCollapsed, (node) => node.type === primitivesStub.DisclosureRow)[0]
+assert.match(zhOutputDisclosure.props.title, /已输出内容（请求失败前）/)
+assert.match(zhOutputDisclosure.props.title, /推理过程: 4 字符/)
+assert.match(zhOutputDisclosure.props.title, /输出文本: 4 字符/)
+assert.match(zhOutputDisclosure.props.title, /工具调用: 1/)
+assert.match(zhOutputDisclosure.props.title, /展开已输出内容/)
+const zhOutputOpened = renderOutputRow({ open: true, t: zh })
+assert.match(collect(zhOutputOpened, (node) => node.type === primitivesStub.CodeBlock)[0].props.code, /\[推理过程 · 4 字符\]\n思考过程/)
+assert.equal(collect(zhOutputOpened, (node) => node.type === primitivesStub.CodeBlock)[0].props.copyLabel, '复制')
+const zhDiscarded = renderOutputRow({ data: discardedOutputView.data, t: zh })
+assert.match(collect(zhDiscarded, (node) => node.type === primitivesStub.DisclosureRow)[0].props.title, /已输出内容（本次请求未保留）/)
+
 // The bundle resolves DSH primitives through the loader and renders no native
 // hand-drawn controls or inline style objects; its only style element is the
 // scoped layout sheet declared in CSS.
@@ -1354,6 +1553,6 @@ assert.ok(!/h\(\s*['"](?:input|button|select|textarea|option|svg)['"]/.test(clie
 console.log('client half: row rendering tests passed')
 
 /** Cross-realm structural comparison. */
-function same(actual, expected) {
-  assert.equal(JSON.stringify(actual), JSON.stringify(expected))
+function same(actual, expected, message) {
+  assert.equal(JSON.stringify(actual), JSON.stringify(expected), message)
 }

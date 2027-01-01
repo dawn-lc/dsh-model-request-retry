@@ -12,7 +12,7 @@ const pluginDir = path.join(repoRoot, 'plugin')
 // --- Manifest contract -----------------------------------------------------
 const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-model-request-retry')
-assert.equal(manifest.version, '3.1.3')
+assert.equal(manifest.version, '3.2.0')
 assert.equal(manifest.engines?.dsh, '^0.4.0-rc.1')
 assert.equal(manifest.private, undefined)
 assert.equal(manifest.license, 'SEE LICENSE IN LICENSE')
@@ -60,7 +60,7 @@ assert.ok(manifest.files.includes('LICENSE'))
 const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 assert.equal(rootManifest.name, 'dsh-model-request-retry')
 assert.equal(rootManifest.private, true)
-assert.equal(rootManifest.version, '3.1.3')
+assert.equal(rootManifest.version, '3.2.0')
 assert.equal(rootManifest.license, 'SEE LICENSE IN LICENSE')
 assert.equal(rootManifest.repository?.url, 'git+https://github.com/dawn-lc/dsh-model-request-retry.git')
 assert.ok(fs.existsSync(path.join(repoRoot, 'LICENSE')), 'root LICENSE exists')
@@ -233,6 +233,7 @@ const ALLOWED_CLASSES = new Set([
   'dsh-mrr-input', 'dsh-mrr-input-keywords', 'dsh-mrr-input-invalid', 'dsh-mrr-input-disabled',
   'dsh-mrr-field-error', 'dsh-mrr-settings-note', 'dsh-mrr-settings-foot',
   'dsh-mrr-request', 'dsh-mrr-request-disclosure', 'dsh-mrr-request-icon', 'dsh-mrr-request-code',
+  'dsh-mrr-output', 'dsh-mrr-output-disclosure', 'dsh-mrr-output-icon', 'dsh-mrr-output-code',
 ])
 const ALLOWED_PROPERTIES = new Set([
   'display', 'box-sizing', 'flex', 'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis',
@@ -384,6 +385,18 @@ assert.equal(failureRequestRule.get('min-width'), '0')
 assert.equal(failureRequestRule.get('margin'), '8px 12px 12px')
 assert.ok(!/max-height|overflow\s*:/.test(cssText), 'the request panel never clips or scrolls away captured content')
 
+// Uncommitted-attempt output rows mirror the request disclosure's
+// spacing/min-width hooks as standalone conversation rows. Nothing constrains
+// the height, so complete output stays visible even when very large.
+assert.deepEqual([...declarationsOf('.dsh-mrr-output').keys()].sort(), ['display', 'flex-direction', 'margin-top', 'min-width'])
+assert.equal(declarationsOf('.dsh-mrr-output').get('display'), 'flex')
+assert.deepEqual([...declarationsOf('.dsh-mrr-output-disclosure').keys()], ['min-width'])
+assert.deepEqual([...declarationsOf('.dsh-mrr-output-icon').keys()].sort(), ['align-items', 'display', 'font-size', 'line-height'])
+assert.deepEqual([...declarationsOf('.dsh-mrr-output-code').keys()].sort(), ['margin-top', 'min-width'])
+for (const selector of ['.dsh-mrr-output', '.dsh-mrr-output-disclosure', '.dsh-mrr-output-code']) {
+  assert.equal(declarationsOf(selector).get('min-width'), '0', selector + ' can shrink inside the conversation column')
+}
+
 // The unified user-plugin settings style (v3): container, heading, intro,
 // two-column rows, label typography, and footer/status copy share one spec.
 // Footer and status text use the tertiary label color; error states keep the
@@ -438,7 +451,7 @@ for (const legacy of ['dsh-mrr-button', 'dsh-mrr-dot', 'dsh-mrr-copy', 'dsh-mrr-
 // The request row is a second Definition + slot renderer keyed by its own
 // kind. It reads the Host-persisted `request` on the official llm/retry event
 // (keyword policy only) and renders it with native DisclosureRow + CodeBlock.
-assert.deepEqual(captured.definitions.map((entry) => entry.kind).sort(), ['model-request-retry', 'model-request-retry-request'])
+assert.deepEqual(captured.definitions.map((entry) => entry.kind).sort(), ['model-request-retry', 'model-request-retry-output', 'model-request-retry-request'])
 const requestDefinition = captured.definitionByKind['model-request-retry-request']
 assert.equal(requestDefinition.target, 'chat')
 for (const hook of ['match', 'start', 'buildViewNode']) {
@@ -455,6 +468,27 @@ assert.ok(hostSource.includes('captureRequest(agent)'), 'the Host captures the r
 assert.ok(hostSource.includes('keyword: matched'), 'the Host records the matched keyword with the retry')
 assert.ok(!/MAX_KEYWORD_REQUEST|slice\(0, *MAX_.*REQUEST/.test(hostSource), 'captured requests are never truncated')
 assert.ok(!/JSON\.stringify\(request\.\.\./.test(clientSource), 'the Client renders the persisted request as-is')
+
+// --- Uncommitted-attempt output row contract -------------------------------
+// The third Definition is keyed by its own kind and reads the durable
+// assistant/attempt stream directly. It renders emitted reasoning, text and
+// tool-call arguments with native DisclosureRow + CodeBlock, without the Host
+// copying content into another event.
+const outputDefinition = captured.definitionByKind['model-request-retry-output']
+assert.ok(outputDefinition, 'the output row Definition is registered')
+assert.equal(outputDefinition.target, 'chat')
+for (const hook of ['match', 'start', 'buildViewNode']) {
+  assert.equal(typeof outputDefinition[hook], 'function', 'output Definition declares ' + hook)
+}
+const outputSlot = captured.chatNodes['model-request-retry-output']
+assert.ok(outputSlot, 'the output row is registered for conversation.chat.node')
+assert.equal(outputSlot.options.name, 'conversation.chat.node')
+assert.equal(outputSlot.options.key, 'model-request-retry-output')
+assert.equal(outputSlot.options.locale, 'model-request-retry')
+assert.equal(typeof outputSlot.component, 'function')
+assert.ok(clientSource.includes("event.type !== 'assistant/attempt'"), 'the output row claims durable attempts')
+assert.ok(clientSource.includes('function readAttemptOutput(stream)'), 'the Client extracts emitted content from the attempt stream')
+assert.ok(!/MAX_.*ATTEMPT_OUTPUT|slice\(0, *MAX_.*OUTPUT/.test(clientSource + hostSource), 'emitted output is never truncated')
 
 // --- Optional live profile check -------------------------------------------
 const profileDir = process.env.DSH_PROFILE_DIR

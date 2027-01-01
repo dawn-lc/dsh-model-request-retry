@@ -10,7 +10,7 @@ DeepSeek Harness already retries model requests automatically when the route or 
 
 The row sits at the failed step and offers **Retry** and **Dismiss**. Retry runs the request again. Dismiss lets the turn end. The plugin does not add a second retry system on top of the built-in one; it only takes over after the automatic policies have stopped.
 
-Verified against DeepSeek Harness `0.4.0-rc.1`. The settings card uses DSH's shared `Input` primitive, the failure row uses the shared `FailureNotice` and `Button` primitives, and the keyword-retry request panel uses the shared `DisclosureRow` and `CodeBlock` primitives, so the Client requires the `@deepseek-ai/dsh-client-ui-primitives` baseline module shipped with DSH `0.4.0-rc.1`.
+Verified against DeepSeek Harness `0.4.0-rc.1`. The settings card uses DSH's shared `Input` primitive, the failure row uses the shared `FailureNotice` and `Button` primitives, and the keyword-retry request panel and emitted-content rows use the shared `DisclosureRow` and `CodeBlock` primitives, so the Client requires the `@deepseek-ai/dsh-client-ui-primitives` baseline module shipped with DSH `0.4.0-rc.1`.
 
 ## Requirements
 
@@ -43,6 +43,7 @@ Install the `plugin/` directory, not the repository root. The root is a small te
 - **Dismiss** releases the turn and leaves the normal error row in place.
 - Built-in retry policies still run first. If they give up, the plugin retries eligible network/transient and request-parameter failures up to three more times with backoff. While a retry is scheduled, the manual row stays out of the way.
 - If the turn has already ended, the row is still available. Retry starts a new turn from the current history and adds a short visible user message, because there is no open step left to resume.
+- When an attempt fails or is discarded after already emitting reasoning, text or tool-call arguments, a collapsed **Content already emitted** row stays in the conversation so you can inspect what was written. It is rebuilt from the durable session log and remains visible even after a later retry succeeds.
 
 ## Behaviour
 
@@ -73,6 +74,8 @@ Retries are immediate and bounded by `keywordRetryMax` per step; successful and 
 Every keyword retry — whether it matched a successful response or a failed request — also adds a row titled **Content sent to the model** to the conversation: the matched keyword, retry number, message and tool counts, and the complete JSON of that request — the request configuration (provider/model and other fields), `messages`, `tools`, `toolHistory`, and `sessionId`. The Host captures the request from the session boundary (`requestHeader()`, `deriveMessages()`, `toolHistory()`) when the attempt starts streaming, and carries a failed attempt's snapshot across the stream-end frame to the finish waterfall; it is persisted with the official `llm/retry` event, so it remains available after reload, reopen, or fork. Nothing is truncated or sampled: even a very large request is shown in full. The row is collapsed by default — its header still shows the matched keyword, retry number, and message/tool counts; clicking it expands the complete JSON, clicking again collapses it, and the native `CodeBlock` copy button copies the whole text.
 
 In addition, every failure the plugin holds — including manual failure rows that matched no keyword and offer only Retry/Dismiss (an output-moderation `PI_AI_ERROR`, for example) — carries a collapsed row titled **Content sent to the model (this failed request)**. The Host keeps the failed attempt's request in memory; opening the row makes the Client read it through the authenticated local route `GET /api/local/dsh-model-request-retry/request?sessionId=…&turn=…`. The row appears only while the Host still holds that snapshot; historical rows from before a Host restart or a released turn stay exactly as before. When opened, the complete untruncated JSON is shown and can be copied.
+
+Every attempt that is not committed as a normal assistant message and already emitted something also keeps a collapsed **Content already emitted** row in the conversation — titled **Content already emitted (before this request failed)** for an error finish or **Content already emitted (this request was not kept)** otherwise. Its title shows reasoning/text character counts and the tool-call count; expanding shows the complete reasoning, text and tool-call arguments through DSH's native `CodeBlock` with copy, with nothing truncated or sampled. The content is read directly from the durable `assistant/attempt` stream that DSH already writes for failed, retried or discarded attempts; the Host copies nothing and adds no session event, so the row survives reload, reopen, fork, and a later successful retry. This is the place to inspect what the model was already writing when an output-moderation failure interrupted it.
 
 ## Configuration
 
@@ -137,6 +140,7 @@ If the child agent is gone, the command reports that instead of doing nothing.
 - A content-policy rejection can fail again with unchanged input.
 - Historical failed turns keep their own rows. Retry continues from the current end of the conversation, not from the old turn.
 - The row appears about 600 ms after the failure, so it does not flash while an automatic retry is being scheduled.
+- Emitted-content rows rely on the durable `assistant/attempt` stream that DSH 0.4 writes for uncommitted attempts. A build or legacy path that does not write that event cannot show them.
 
 ## Development
 

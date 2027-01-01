@@ -1,3 +1,14 @@
+## [3.2.0] - 2027-01-01
+
+### Added
+
+- **Output already emitted by an uncommitted attempt is preserved for troubleshooting.** DSH settles every attempt that is not committed as a normal `assistant/message` — a failed request, an attempt later retried automatically, an aborted attempt, or a successful response discarded by a keyword retry — as a durable `assistant/attempt` event whose compact `stream` keeps the complete output. The Client now registers a third Conversation Definition, kind `model-request-retry-output`, that reads that durable stream directly and renders one collapsed row per attempt that emitted reasoning, visible text or tool-call arguments. The title names the payload and state — **Content already emitted (before this request failed)** for an error finish, **Content already emitted (this request was not kept)** otherwise — and shows reasoning/text character counts plus the tool-call count; expanding shows the complete output through DSH's native `DisclosureRow` and `CodeBlock` with copy. Nothing is truncated or sampled, completed blocks use their authoritative `block-end` content without duplicating deltas, incomplete blocks keep their collected deltas, and malformed records are skipped without hiding the rest. The row is rebuilt from the session log on reload, reopen and fork, and **stays visible after a later manual or automatic retry succeeds**; because the content already lives in `assistant/attempt`, the Host does not copy it into another event and keeps no extra memory. This covers failures that bypass the plugin's own keyword/manual paths too (for example a request handled only by a built-in retry policy) as long as the attempt emitted content.
+
+### Changed
+
+- Client bundle: `plugin/client.js` gains `readAttemptOutput`, output formatting/summary helpers, the `model-request-retry-output` Definition and `AttemptOutputRow` renderer, and four scoped CSS rules for the standalone disclosure (`.dsh-mrr-output`, `.dsh-mrr-output-disclosure`, `.dsh-mrr-output-icon`, `.dsh-mrr-output-code`; 32 rules total). Eight locale dictionaries gain `output.failedTitle`, `output.discardedTitle`, `output.expand`, `output.collapse`, `output.reasoning`, `output.text`, `output.toolCalls`, and `output.chars`; copy labels reuse `request.copy`/`request.copied`.
+- Tests: client tests cover the output Definition (failed and stop-finish attempts, ordering, block-end authority and fallback, malformed records, empty attempts, and a 300,000-character output retained verbatim) and renderer (collapsed by default, title counts, native primitives, toggle, full open text, hidden/empty nodes, and Chinese copy) plus registration and contract assertions. The Host half and existing failure/request rows are unchanged.
+
 ## [3.1.3] - 2026-12-31
 
 ### Fixed

@@ -15,6 +15,8 @@ window.__ModuleLoader__.load({
     const KIND = 'model-request-retry'
     /** Chat renderer key for the request that triggered one keyword retry. */
     const REQUEST_KIND = 'model-request-retry-request'
+    /** Chat renderer key for the output of one discarded or failed attempt. */
+    const OUTPUT_KIND = 'model-request-retry-output'
     /** Host's keyword retry policy key recorded on the official retry event. */
     const KEYWORD_RETRY_POLICY_KEY = 'model-request-retry:keyword'
     /** Host route serving the outbound request of a held failed attempt. */
@@ -72,6 +74,10 @@ window.__ModuleLoader__.load({
       '.dsh-mrr-request-icon{display:inline-flex;align-items:center;font-size:10px;line-height:1}',
       '.dsh-mrr-request-code{min-width:0;margin-top:8px}',
       '.dsh-mrr-failure .dsh-mrr-request{flex:1 1 100%;min-width:0;margin:8px 12px 12px}',
+      '.dsh-mrr-output{display:flex;flex-direction:column;min-width:0;margin-top:8px}',
+      '.dsh-mrr-output-disclosure{min-width:0}',
+      '.dsh-mrr-output-icon{display:inline-flex;align-items:center;font-size:10px;line-height:1}',
+      '.dsh-mrr-output-code{min-width:0;margin-top:8px}',
     ].join('')
 
     /**
@@ -128,6 +134,14 @@ window.__ModuleLoader__.load({
       'request.copy': 'Copy',
       'request.copied': 'Copied',
       'request.failureTitle': 'Content sent to the model (this failed request)',
+      'output.failedTitle': 'Content already emitted (before this request failed)',
+      'output.discardedTitle': 'Content already emitted (this request was not kept)',
+      'output.expand': 'Show emitted content',
+      'output.collapse': 'Hide emitted content',
+      'output.reasoning': 'Reasoning',
+      'output.text': 'Output text',
+      'output.toolCalls': 'Tool calls',
+      'output.chars': 'chars',
     }
 
     const zh = {
@@ -176,6 +190,14 @@ window.__ModuleLoader__.load({
       'request.copy': '复制',
       'request.copied': '已复制',
       'request.failureTitle': '实际发送给模型的内容（本次失败请求）',
+      'output.failedTitle': '已输出内容（请求失败前）',
+      'output.discardedTitle': '已输出内容（本次请求未保留）',
+      'output.expand': '展开已输出内容',
+      'output.collapse': '收起已输出内容',
+      'output.reasoning': '推理过程',
+      'output.text': '输出文本',
+      'output.toolCalls': '工具调用',
+      'output.chars': '字符',
     }
 
     const ja = {
@@ -224,6 +246,14 @@ window.__ModuleLoader__.load({
       'request.copy': 'コピー',
       'request.copied': 'コピーしました',
       'request.failureTitle': 'モデルへ送信した内容（失敗したリクエスト）',
+      'output.failedTitle': '出力済みの内容（リクエスト失敗前）',
+      'output.discardedTitle': '出力済みの内容（このリクエストは保持されませんでした）',
+      'output.expand': '出力済みの内容を表示',
+      'output.collapse': '出力済みの内容を隠す',
+      'output.reasoning': '推論',
+      'output.text': '出力テキスト',
+      'output.toolCalls': 'ツール呼び出し',
+      'output.chars': '文字',
     }
 
     const es = {
@@ -272,6 +302,14 @@ window.__ModuleLoader__.load({
       'request.copy': 'Copiar',
       'request.copied': 'Copiado',
       'request.failureTitle': 'Contenido enviado al modelo (esta solicitud fallida)',
+      'output.failedTitle': 'Contenido ya emitido (antes de que fallara esta solicitud)',
+      'output.discardedTitle': 'Contenido ya emitido (esta solicitud no se conservó)',
+      'output.expand': 'Mostrar contenido emitido',
+      'output.collapse': 'Ocultar contenido emitido',
+      'output.reasoning': 'Razonamiento',
+      'output.text': 'Texto de salida',
+      'output.toolCalls': 'Llamadas a herramientas',
+      'output.chars': 'caracteres',
     }
 
     const fr = {
@@ -320,6 +358,14 @@ window.__ModuleLoader__.load({
       'request.copy': 'Copier',
       'request.copied': 'Copié',
       'request.failureTitle': 'Contenu envoyé au modèle (cette requête échouée)',
+      'output.failedTitle': 'Contenu déjà émis (avant l’échec de cette requête)',
+      'output.discardedTitle': 'Contenu déjà émis (cette requête n’a pas été conservée)',
+      'output.expand': 'Afficher le contenu émis',
+      'output.collapse': 'Masquer le contenu émis',
+      'output.reasoning': 'Raisonnement',
+      'output.text': 'Texte de sortie',
+      'output.toolCalls': 'Appels d’outils',
+      'output.chars': 'caractères',
     }
 
     const de = {
@@ -368,6 +414,14 @@ window.__ModuleLoader__.load({
       'request.copy': 'Kopieren',
       'request.copied': 'Kopiert',
       'request.failureTitle': 'An das Modell gesendeter Inhalt (diese fehlgeschlagene Anfrage)',
+      'output.failedTitle': 'Bereits ausgegebener Inhalt (vor dem Fehlschlagen dieser Anfrage)',
+      'output.discardedTitle': 'Bereits ausgegebener Inhalt (diese Anfrage wurde nicht übernommen)',
+      'output.expand': 'Ausgegebenen Inhalt anzeigen',
+      'output.collapse': 'Ausgegebenen Inhalt ausblenden',
+      'output.reasoning': 'Denkprozess',
+      'output.text': 'Ausgabetext',
+      'output.toolCalls': 'Werkzeugaufrufe',
+      'output.chars': 'Zeichen',
     }
 
     const ru = {
@@ -416,6 +470,14 @@ window.__ModuleLoader__.load({
       'request.copy': 'Копировать',
       'request.copied': 'Скопировано',
       'request.failureTitle': 'Содержимое, отправленное модели (этот неудачный запрос)',
+      'output.failedTitle': 'Уже выведенное содержимое (до сбоя этого запроса)',
+      'output.discardedTitle': 'Уже выведенное содержимое (этот запрос не был сохранён)',
+      'output.expand': 'Показать выведенное содержимое',
+      'output.collapse': 'Скрыть выведенное содержимое',
+      'output.reasoning': 'Рассуждения',
+      'output.text': 'Выходной текст',
+      'output.toolCalls': 'Вызовы инструментов',
+      'output.chars': 'симв.',
     }
 
     const pt = {
@@ -464,6 +526,14 @@ window.__ModuleLoader__.load({
       'request.copy': 'Copiar',
       'request.copied': 'Copiado',
       'request.failureTitle': 'Conteúdo enviado ao modelo (esta solicitação com falha)',
+      'output.failedTitle': 'Conteúdo já emitido (antes de esta solicitação falhar)',
+      'output.discardedTitle': 'Conteúdo já emitido (esta solicitação não foi mantida)',
+      'output.expand': 'Mostrar conteúdo emitido',
+      'output.collapse': 'Ocultar conteúdo emitido',
+      'output.reasoning': 'Raciocínio',
+      'output.text': 'Texto de saída',
+      'output.toolCalls': 'Chamadas de ferramentas',
+      'output.chars': 'caracteres',
     }
 
     /**
@@ -503,6 +573,196 @@ window.__ModuleLoader__.load({
         return visible
       }
       return null
+    }
+
+    /**
+     * Rebuild the content an attempt had already emitted from its durable
+     * compact stream.
+     *
+     * A completed block is repeated by its authoritative `block-end` chunk;
+     * its full content replaces the deltas collected for that block, while an
+     * incomplete block (common when a request fails mid-stream) keeps its
+     * deltas. The extraction is lossless: every emitted character and every
+     * tool-call argument fragment is kept, in block order, with no truncation.
+     * Malformed records are skipped so a corrupt stream still exposes the rest
+     * of the attempt.
+     * @param stream - compact attempt stream from `assistant/attempt`.
+     * @returns `{ parts }` in block order, or null when nothing was emitted.
+     */
+    function readAttemptOutput(stream) {
+      if (!Array.isArray(stream)) return null
+      const blocks = new Map()
+      const ensureBlock = (index, kind) => {
+        if (!Number.isSafeInteger(index) || index < 0) return null
+        let block = blocks.get(index)
+        if (block === undefined) {
+          block = { kind, text: '', id: '', name: '', args: '', endText: '', endId: '', endName: '', endArgs: '' }
+          blocks.set(index, block)
+        } else if (block.kind !== kind) {
+          // A malformed stream may reuse one block index for two kinds; keep
+          // the first block and ignore the conflicting records.
+          return null
+        }
+        return block
+      }
+      const appendText = (index, kind, text) => {
+        if (typeof text !== 'string' || text === '') return
+        const block = ensureBlock(index, kind)
+        if (block !== null) block.text += text
+      }
+      const applyChunk = (chunk) => {
+        if (chunk === null || typeof chunk !== 'object') return
+        if (chunk.type === 'block-start') {
+          if (chunk.blockType === 'text' || chunk.blockType === 'reasoning' || chunk.blockType === 'tool-call') {
+            ensureBlock(chunk.index, chunk.blockType)
+          }
+          return
+        }
+        if (chunk.type === 'text-delta' || chunk.type === 'reasoning-delta') {
+          appendText(chunk.index, chunk.type === 'text-delta' ? 'text' : 'reasoning', chunk.text)
+          return
+        }
+        if (chunk.type === 'tool-call-delta') {
+          const block = ensureBlock(chunk.index, 'tool-call')
+          if (block === null) return
+          if (typeof chunk.id === 'string' && chunk.id !== '') block.id = chunk.id
+          if (typeof chunk.name === 'string' && chunk.name !== '') block.name = chunk.name
+          if (typeof chunk.argumentsDelta === 'string' && chunk.argumentsDelta !== '') block.args += chunk.argumentsDelta
+          return
+        }
+        if (chunk.type !== 'block-end') return
+        const finalBlock = chunk.block
+        if (finalBlock === null || typeof finalBlock !== 'object') return
+        if (finalBlock.type === 'text' || finalBlock.type === 'reasoning') {
+          const block = ensureBlock(chunk.index, finalBlock.type)
+          if (block !== null && typeof finalBlock.text === 'string') {
+            block.endText = finalBlock.text
+          }
+          return
+        }
+        if (finalBlock.type === 'tool-call') {
+          const block = ensureBlock(chunk.index, 'tool-call')
+          if (block === null) return
+          if (typeof finalBlock.id === 'string') block.endId = finalBlock.id
+          if (typeof finalBlock.name === 'string') block.endName = finalBlock.name
+          if (typeof finalBlock.arguments === 'string') block.endArgs = finalBlock.arguments
+        }
+      }
+      for (const record of stream) {
+        if (record === null || typeof record !== 'object') continue
+        if (record.type === 'text-chunks' || record.type === 'reasoning-chunks') {
+          if (!Array.isArray(record.texts)) continue
+          let joined = ''
+          for (const text of record.texts) {
+            if (typeof text === 'string') joined += text
+          }
+          appendText(record.index, record.type === 'text-chunks' ? 'text' : 'reasoning', joined)
+          continue
+        }
+        if (record.type === 'tool-call-chunks') {
+          const block = ensureBlock(record.index, 'tool-call')
+          if (block === null) continue
+          if (typeof record.id === 'string' && record.id !== '') block.id = record.id
+          if (typeof record.name === 'string' && record.name !== '') block.name = record.name
+          if (Array.isArray(record.args)) {
+            for (const fragment of record.args) {
+              if (typeof fragment === 'string') block.args += fragment
+            }
+          }
+          continue
+        }
+        if (record.type === 'chunk') applyChunk(record.chunk)
+      }
+      const parts = []
+      const ordered = [...blocks.entries()].sort((left, right) => left[0] - right[0])
+      for (const entry of ordered) {
+        const block = entry[1]
+        if (block.kind === 'text' || block.kind === 'reasoning') {
+          const text = block.endText !== '' ? block.endText : block.text
+          if (text.trim() !== '') parts.push({ type: block.kind, text })
+        } else if (block.kind === 'tool-call') {
+          const id = block.endId !== '' ? block.endId : block.id
+          const name = block.endName !== '' ? block.endName : block.name
+          const args = block.endArgs !== '' ? block.endArgs : block.args
+          if (id !== '' || name !== '' || args.trim() !== '') {
+            parts.push({ type: 'tool-call', id, name, arguments: args })
+          }
+        }
+      }
+      return parts.length === 0 ? null : { parts }
+    }
+
+    /**
+     * Keep only valid, non-empty output parts from a view node's output data.
+     * @param output - the `{ parts }` value extracted for one attempt, if any.
+     * @returns normalized `{ parts }`, or null when nothing is displayable.
+     */
+    function normalizeAttemptOutput(output) {
+      if (output === null || typeof output !== 'object' || !Array.isArray(output.parts)) return null
+      const parts = []
+      for (const part of output.parts) {
+        if (part === null || typeof part !== 'object') continue
+        if (part.type === 'text' || part.type === 'reasoning') {
+          if (typeof part.text === 'string' && part.text.trim() !== '') {
+            parts.push({ type: part.type, text: part.text })
+          }
+          continue
+        }
+        if (part.type === 'tool-call') {
+          const id = typeof part.id === 'string' ? part.id : ''
+          const name = typeof part.name === 'string' ? part.name : ''
+          const args = typeof part.arguments === 'string' ? part.arguments : ''
+          if (id !== '' || name !== '' || args.trim() !== '') {
+            parts.push({ type: 'tool-call', id, name, arguments: args })
+          }
+        }
+      }
+      return parts.length === 0 ? null : { parts }
+    }
+
+    /**
+     * Count the emitted content shown in an output panel title.
+     * @param output - normalized output object.
+     * @returns reasoning/text character totals and the tool-call count.
+     */
+    function attemptOutputSummary(output) {
+      const parts = output !== null && typeof output === 'object' && Array.isArray(output.parts) ? output.parts : []
+      let reasoning = 0
+      let text = 0
+      let toolCalls = 0
+      for (const part of parts) {
+        if (part === null || typeof part !== 'object') continue
+        if (part.type === 'reasoning' && typeof part.text === 'string') reasoning += part.text.length
+        else if (part.type === 'text' && typeof part.text === 'string') text += part.text.length
+        else if (part.type === 'tool-call') toolCalls += 1
+      }
+      return { reasoning, text, toolCalls }
+    }
+
+    /**
+     * Format emitted content as a readable transcript. The content is never
+     * trimmed or shortened here.
+     * @param output - normalized output object.
+     * @param t - localized translator.
+     * @returns plain text for the output CodeBlock.
+     */
+    function attemptOutputText(output, t) {
+      const parts = output !== null && typeof output === 'object' && Array.isArray(output.parts) ? output.parts : []
+      const sections = []
+      let toolCalls = 0
+      for (const part of parts) {
+        if (part === null || typeof part !== 'object') continue
+        if (part.type === 'reasoning' || part.type === 'text') {
+          const label = part.type === 'reasoning' ? t('output.reasoning') : t('output.text')
+          sections.push('[' + label + ' · ' + part.text.length + ' ' + t('output.chars') + ']\n' + part.text)
+        } else if (part.type === 'tool-call') {
+          toolCalls += 1
+          const name = part.name !== '' ? part.name : '?'
+          const id = part.id !== '' ? ' (' + part.id + ')' : ''
+          sections.push('[' + t('output.toolCalls') + ' ' + toolCalls + ': ' + name + id + ']\n' + part.arguments)
+        }
+      }
+      return sections.join('\n\n')
     }
 
     /**
@@ -727,6 +987,61 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Conversation Definition for the content one uncommitted attempt had
+     * already emitted. Every attempt that is not committed as a normal
+     * `assistant/message` — a failure, a response discarded by a retry, or an
+     * aborted attempt — is settled as `assistant/attempt` with its complete
+     * compact stream, so this Definition reads that durable event directly.
+     * One row is produced per attempt that emitted reasoning, text or tool-call
+     * arguments; attempts with no emitted content add no node. Nothing is
+     * duplicated into another event or Host memory, and the row survives
+     * reload, reopen, fork, and a later successful retry.
+     */
+    const attemptOutputDefinition = {
+      kind: OUTPUT_KIND,
+      target: 'chat',
+      match(event) {
+        if (event === null || typeof event !== 'object' || event.type !== 'assistant/attempt') return null
+        const data = event.data
+        if (data === null || typeof data !== 'object') return null
+        return { id: String(event.seq), role: 'start' }
+      },
+      start(_context, match) {
+        const event = match.event
+        const data = event.data
+        const stream = data.stream
+        return {
+          seq: event.seq,
+          turn: typeof data.turn === 'number' ? data.turn : 0,
+          step: typeof data.step === 'number' ? data.step : 0,
+          failed: failureOfAttempt(stream) !== null,
+          output: readAttemptOutput(stream),
+        }
+      },
+      buildViewNode(context) {
+        const state = context.state
+        if (state === undefined || state === null || state.output === null) return null
+        return {
+          key: context.key,
+          kind: OUTPUT_KIND,
+          id: context.id,
+          target: 'chat',
+          anchorSeq: state.seq,
+          location: context.start?.location ?? context.matches[0]?.location ?? { kind: 'unresolved' },
+          visibility: 'visible',
+          groupTree: 'turn',
+          data: {
+            turn: state.turn,
+            step: state.step,
+            seq: state.seq,
+            failed: state.failed,
+            output: state.output,
+          },
+        }
+      },
+    }
+
+    /**
      * Resolve the ordinary Session that should execute the retry command.
      *
      * `commands.execute` resolves its Agent through the ordinary Session
@@ -791,6 +1106,42 @@ window.__ModuleLoader__.load({
       if (text === NO_WAITING_TEXT) return t('error.expired')
       if (text === NO_LIVE_AGENT_TEXT) return t('error.noAgent')
       return text === '' ? t('error.refused') : t('error.prefix') + text
+    }
+
+    /**
+     * Build the collapsed disclosure that shows one attempt's emitted content.
+     * The title always names the payload plus reasoning/text character counts
+     * and the tool-call count; the content is formatted only while open.
+     * @param options - normalized output, localized heading, translator, open state and toggle.
+     * @returns a DSH DisclosureRow carrying a plain-text CodeBlock when open.
+     */
+    function outputDisclosure({ output, heading, t, open, onToggle }) {
+      const summary = attemptOutputSummary(output)
+      const meta = [
+        t('output.reasoning') + ': ' + summary.reasoning + ' ' + t('output.chars'),
+        t('output.text') + ': ' + summary.text + ' ' + t('output.chars'),
+        t('output.toolCalls') + ': ' + summary.toolCalls,
+      ].join(' · ')
+      const title = [heading, meta, open ? t('output.collapse') : t('output.expand')].join(' · ')
+      return h(DisclosureRow, {
+        key: 'output-disclosure',
+        icon: h('span', { key: 'icon', className: 'dsh-mrr-output-icon' }, '>_'),
+        title,
+        open,
+        expandable: true,
+        expandOnRowClick: true,
+        onToggle,
+        className: 'dsh-mrr-output-disclosure',
+      }, open
+        ? h(CodeBlock, {
+          key: 'code',
+          code: attemptOutputText(output, t),
+          lang: 'text',
+          copyLabel: t('request.copy'),
+          copiedLabel: t('request.copied'),
+          className: 'dsh-mrr-output-code',
+        })
+        : null)
     }
 
     /**
@@ -1252,12 +1603,41 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    /**
+     * The content one attempt had already emitted before it was settled as an
+     * uncommitted attempt (failed, aborted, or discarded by a retry). The
+     * disclosure is collapsed by default; its title names the payload, counts,
+     * and failure state, and expanding shows the complete content. A failed
+     * attempt's row remains in the conversation even after a later manual or
+     * automatic retry succeeds, because the data comes from the durable
+     * `assistant/attempt` stream rather than transient state.
+     * @param props - Chat node owner props: the view node, translator.
+     */
+    function AttemptOutputRow({ node, t }) {
+      const data = node?.data
+      const output = normalizeAttemptOutput(data?.output)
+      const [open, setOpen] = React.useState(false)
+      if (node?.visibility !== 'visible' || output === null) return null
+      return h('div', { className: 'dsh-mrr-output' }, [
+        scopedStyle('style'),
+        outputDisclosure({
+          output,
+          heading: t(data.failed === true ? 'output.failedTitle' : 'output.discardedTitle'),
+          t,
+          open,
+          onToggle: () => setOpen((value) => !value),
+        }),
+      ])
+    }
+
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { en, zh, ja, es, fr, de, ru, pt }), 'model-request-retry: dictionaries')
       ctx.effect(() => {
         const disposeRetry = ctx.uiConversation.events.register(definition)
         const disposeRequest = ctx.uiConversation.events.register(keywordRequestDefinition)
+        const disposeOutput = ctx.uiConversation.events.register(attemptOutputDefinition)
         return () => {
+          disposeOutput?.()
           disposeRequest?.()
           disposeRetry?.()
         }
@@ -1294,6 +1674,11 @@ window.__ModuleLoader__.load({
         key: REQUEST_KIND,
         locale: NS,
       }, KeywordRequestRow))
+      ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+        name: 'conversation.chat.node',
+        key: OUTPUT_KIND,
+        locale: NS,
+      }, AttemptOutputRow))
       // Optional live settings card. It appears once the Host exposes the
       // volatile fields through configForms; deployments without them simply
       // do not get the card.

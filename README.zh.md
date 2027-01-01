@@ -10,7 +10,7 @@ DeepSeek Harness 会按 provider 或 retry policy 自动重试模型请求。自
 
 失败位置会出现一行提示，带 **重试** 和 **放弃**。重试会重新发起请求；放弃则让本轮正常结束。插件不会在官方重试之外再叠一套自动机制，只在自动策略停止后接管。
 
-已在 DeepSeek Harness `0.4.0-rc.1` 上验证。设置卡片使用 DSH 共享的 `Input` 原语，失败行使用共享的 `FailureNotice` 与 `Button` 原语，关键词重试的请求内容面板使用共享的 `DisclosureRow` 与 `CodeBlock` 原语，因此 Client 需要 DSH `0.4.0-rc.1` 随附的 `@deepseek-ai/dsh-client-ui-primitives` baseline 模块。
+已在 DeepSeek Harness `0.4.0-rc.1` 上验证。设置卡片使用 DSH 共享的 `Input` 原语，失败行使用共享的 `FailureNotice` 与 `Button` 原语，关键词重试的请求内容面板与已输出内容行使用共享的 `DisclosureRow` 与 `CodeBlock` 原语，因此 Client 需要 DSH `0.4.0-rc.1` 随附的 `@deepseek-ai/dsh-client-ui-primitives` baseline 模块。
 
 ## 要求
 
@@ -42,6 +42,7 @@ git clone https://github.com/dawn-lc/dsh-model-request-retry.git
 - **放弃**：释放本轮，保留正常的错误行。
 - 内置重试策略仍然先执行。它们放弃后，插件会对符合条件的网络/瞬时错误和请求参数错误再自动重试最多 3 次，并带退避。自动重试进行中时，手动行不会出现。
 - 如果本轮已经结束，失败行仍会保留。此时重试会从当前历史开新一轮，并新增一条简短的用户消息，因为已经没有打开的 step 可以续跑。
+- 模型尝试失败或被重试丢弃前如果已经输出推理、文本或工具调用参数，对话中会保留一行默认折叠的 **已输出内容**，便于回看模型当时写出的内容；该行从持久会话日志重建，之后重试成功也会保留。
 
 ## 行为
 
@@ -72,6 +73,8 @@ git clone https://github.com/dawn-lc/dsh-model-request-retry.git
 每次关键词重试（无论命中的是成功响应还是失败请求）还会在对话里显示一行 **实际发送给模型的内容**：命中关键词、重试序号、消息数与工具数，以及那次请求的完整 JSON——包括 provider/model 等请求配置、`messages`、`tools`、`toolHistory` 和 `sessionId`。Host 在该次尝试开始流式输出时从会话边界（`requestHeader()`、`deriveMessages()`、`toolHistory()`）捕获请求，并让失败尝试的快照跨过流结束事件保留到 `request-finish`；随官方 `llm/retry` 事件持久化，因此刷新、重开或 fork 后仍可查看。内容不截断、不采样，请求再大也完整显示。该行默认折叠——标题仍显示命中关键词、重试序号、消息数与工具数；点击展开后显示完整 JSON，再次点击收起，并可用 `CodeBlock` 自带的复制按钮复制全文。
 
 此外，插件接住的每个失败请求——包括没有命中任何关键词、只显示重试／放弃的手动失败行（例如输出审核 `PI_AI_ERROR`）——也会带一行默认折叠的 **实际发送给模型的内容（本次失败请求）**。该次失败尝试的请求由 Host 记在内存里，展开时 Client 通过已认证的本机路由 `GET /api/local/dsh-model-request-retry/request?sessionId=…&turn=…` 读取；只有 Host 仍持有该快照时才显示这一行，Host 重启或会话已释放后的旧失败行保持原样。展开后同样显示完整不截断的 JSON 并可复制。
+
+任何未被提交为普通助手消息、且已经输出过内容的模型尝试，也会在对话里保留一行默认折叠的 **已输出内容**：错误结束时标题为 **已输出内容（请求失败前）**，其他未保留的情况为 **已输出内容（本次请求未保留）**。标题显示推理/文本字符数与工具调用数；展开后以 DSH 原生 `CodeBlock`（可复制）显示完整的推理、文本与工具调用参数，不截断、不采样。内容直接读取自 DSH 已为失败、重试或丢弃尝试写入的持久 `assistant/attempt` 流，Host 不复制内容、不新增会话事件，因此刷新、重开、fork 后仍在，并且之后手动或自动重试成功后也会继续保留。输出审核中断模型生成时，可以在这里回看模型当时已经写出的内容。
 
 ## 配置
 
@@ -136,6 +139,7 @@ bundle 插入一行 Host 配置，默认值如下：
 - 内容审核拒绝在输入不变时可能再次失败。
 - 历史失败 turn 会各自保留一行。重试从当前会话末尾继续，不会回到旧 turn。
 - 失败行约在 600 ms 后出现，避免自动重试调度瞬间闪烁。
+- 已输出内容行依赖 DSH 0.4 为未提交尝试写入的持久 `assistant/attempt` 流；不写入该事件的旧路径无法显示。
 
 ## 开发
 
