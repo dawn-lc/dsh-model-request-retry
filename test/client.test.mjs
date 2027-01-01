@@ -631,7 +631,7 @@ assert.match(textOf(ready), /Retry the same step immediately when a response or 
 // single comma-separated text input.
 const keywordField = keywordFieldOf(ready)
 assert.ok(keywordField)
-assert.equal(textOf(keywordField), 'Retry keywordsAdd keywordOne keyword per row. Matching ignores case. Up to 100 keywords, 4000 characters total.No keywords yet. Add a keyword to enable keyword retries.')
+assert.equal(textOf(keywordField), 'Retry keywordsAdd keywordOne keyword per row. Matching ignores case.No keywords yet. Add a keyword to enable keyword retries.')
 const keywordListLabel = collect(ready, (node) => node.props.id === 'dsh-mrr-setting-keywordRetryKeywords-label')[0]
 assert.equal(keywordListLabel.type, 'span')
 assert.equal(textOf(keywordListLabel), 'Retry keywords')

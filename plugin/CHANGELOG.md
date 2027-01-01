@@ -1,3 +1,9 @@
+## [3.3.1] - 2027-01-01
+
+### Changed
+
+- **Keyword list help no longer recites the Host's storage bounds.** The "Up to 100 keywords, 4000 characters total" sentence was implementation detail repeated on every settings view; the help now says only **One keyword per row. Matching ignores case.** (localized in all eight languages). The 100-keyword / 4000-character caps still apply and are still named in the inline alert that appears only when an edited list crosses one; the editor still refuses to write an over-limit list instead of letting the Host truncate it.
+- Version 3.3.1; no behavior, Host, or protocol changes beyond the shorter help copy and updated tests.
 ## [3.3.0] - 2027-01-01
 
 ### Added
